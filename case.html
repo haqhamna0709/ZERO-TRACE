@@ -54,6 +54,24 @@
             <p id="caseDescription"></p>
 
             <div class="case-meta">
+                <div class="investigation-stats">
+
+    <div class="stat-card">
+        <span>TIME REMAINING</span>
+        <strong id="caseTimer">--:--</strong>
+    </div>
+
+    <div class="stat-card">
+        <span>INVESTIGATION SCORE</span>
+        <strong id="caseScore">0</strong>
+    </div>
+
+    <div class="stat-card">
+        <span>DIFFICULTY MULTIPLIER</span>
+        <strong id="scoreMultiplier">1x</strong>
+    </div>
+
+</div>
 
                 <span id="caseDifficulty">BEGINNER</span>
 
@@ -152,6 +170,22 @@
                 </button>
 
                 <div id="hintBox" class="hint-box hidden"></div>
+                <div id="challengeBox" class="challenge-box">
+
+    <span>⟁ SPECIAL CHALLENGE</span>
+
+    <p>
+        Complete this investigation without requesting hints
+        or submitting incorrect answers.
+    </p>
+
+    <strong id="challengeStatus">CHALLENGE ACTIVE</strong>
+
+</div>
+
+<button id="retryButton" class="hint-button hidden">
+    ↻ RESTART INVESTIGATION
+</button>
 
             </section>
 
@@ -175,6 +209,11 @@
                 <span>EXPERIENCE EARNED</span>
 
                 <strong id="earnedXP">+250 XP</strong>
+                <span>INVESTIGATION SCORE</span>
+<strong id="finalScore">0</strong>
+
+<span>SPECIAL CHALLENGE</span>
+<strong id="challengeReward">NOT COMPLETED</strong>
 
             </div>
 
