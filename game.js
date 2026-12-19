@@ -10,6 +10,8 @@ let player = username ? Storage.getPlayer(username) : null;
 const params = new URLSearchParams(window.location.search);
 
 const caseID = params.get("case") || "case001";
+// PHASE 08 - REPLAY MODE
+const isReplay = params.get("replay") === "1";
 
 const currentCase = CASES.find(item => item.id === caseID);
 // PHASE 07 - ADVANCED SYSTEM
@@ -364,20 +366,20 @@ if (currentProgress.timedOut) {
     );
     return;
 }
+player = Storage.getPlayer(username);
 
-    player = Storage.getPlayer(username);
+if (
+    player.completedCases.includes(caseID) &&
+    !isReplay
+) {
 
-    if (player.completedCases.includes(caseID)) {
+    showGameMessage(
+        "This investigation has already been completed. Start replay mode to try again.",
+        "success"
+    );
 
-        showGameMessage(
-            "This investigation has already been completed.",
-            "success"
-        );
-
-        return;
-
-    }
-
+    return;
+}
     const progress = getCaseProgress();
 
     if (
@@ -471,259 +473,257 @@ function completeCase() {
 
     player = Storage.getPlayer(username);
 
-    if (player.completedCases.includes(caseID)) {
+    const firstCompletion =
+        !player.completedCases.includes(caseID);
+
+    const progress = getCaseProgress();
+
+    if (progress.timedOut) {
+
+        showGameMessage(
+            "Time expired. Restart the investigation.",
+            "error"
+        );
+
         return;
     }
-const progress = getCaseProgress();
 
-if (progress.timedOut) {
-    showGameMessage("Time expired. Restart the investigation.", "error");
-    return;
-}
-    const reward = currentCase.reward;
-    // AWARD ANSWER POINTS AND TIME BONUS
+    // Calculate investigation score
+    const reward = firstCompletion
+        ? currentCase.reward
+        : 0;
 
-addInvestigationScore(100);
+    addInvestigationScore(100);
 
-const elapsed = Math.floor(
-    (Date.now() - progress.timerStartedAt) / 1000
-);
+    const elapsed = Math.floor(
+        (Date.now() - progress.timerStartedAt) / 1000
+    );
 
-const remainingTime = Math.max(
-    0,
-    difficultySettings.time - elapsed
-);
+    const remainingTime = Math.max(
+        0,
+        difficultySettings.time - elapsed
+    );
 
-addInvestigationScore(Math.floor(remainingTime / 10));
+    addInvestigationScore(
+        Math.floor(remainingTime / 10)
+    );
 
-// CHECK SPECIAL CHALLENGE
+    // Check special challenge
+    completeSpecialChallenge();
 
-completeSpecialChallenge();
+    // Stop timer
+    if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+    }
 
-// STOP TIMER
+    // FIRST COMPLETION ONLY
+    if (firstCompletion) {
 
-if (timerInterval) {
-    clearInterval(timerInterval);
-    timerInterval = null;
-}
+        player.completedCases.push(caseID);
 
-    // UPDATE COMPLETED CASES
+        const oldLevel = Number(player.level || 1);
 
-    player.completedCases.push(caseID);
+        player.totalXP =
+            Number(player.totalXP ?? player.xp ?? 0) + reward;
 
+        player.xp = player.totalXP;
 
-   // UPDATE XP AND LEVEL
+        player.level =
+            Math.floor(player.totalXP / 500) + 1;
 
-const oldLevel = Number(player.level || 1);
+        if (player.level > oldLevel) {
 
-player.totalXP = Number(player.totalXP ?? player.xp ?? 0)
-    + reward;
+            addActivity(
+                player,
+                "LEVEL UP!",
+                `Congratulations! You reached Level ${player.level}.`
+            );
 
-player.xp = player.totalXP;
+        }
 
-// Every 500 XP = one new level
-player.level = Math.floor(player.totalXP / 500) + 1;
+        // Unlock next case
+        const currentIndex = CASES.findIndex(
+            item => item.id === caseID
+        );
 
-// Check whether player leveled up
-if (player.level > oldLevel) {
+        const nextCase = CASES[currentIndex + 1];
+
+        if (
+            nextCase &&
+            !player.unlockedCases.includes(nextCase.id)
+        ) {
+
+            player.unlockedCases.push(nextCase.id);
+
+        }
+
+        // First completion achievement
+        unlockAchievement(
+            player,
+            "case_solver",
+            "Case Solver",
+            "Successfully completed your first investigation.",
+            "⟡"
+        );
+
+        if (player.completedCases.length >= 5) {
+
+            unlockAchievement(
+                player,
+                "master_analyst",
+                "Master Analyst",
+                "Successfully completed 5 investigations.",
+                "⟁"
+            );
+
+        }
+
+        if (player.level >= 5) {
+
+            unlockAchievement(
+                player,
+                "elite_investigator",
+                "Elite Investigator",
+                "Reached Level 5.",
+                "⌬"
+            );
+
+        }
+
+        const achievement = {
+            id: `achievement_${caseID}`,
+            title: `${currentCase.title} Completed`,
+            description:
+                `Successfully solved Case ${currentCase.number}.`
+        };
+
+        const alreadyUnlocked = player.achievements.some(
+            item => item.id === achievement.id
+        );
+
+        if (!alreadyUnlocked) {
+            player.achievements.push(achievement);
+        }
+
+    }
+
+    // Count completed attempts
+    player.caseAttempts = player.caseAttempts || {};
+
+    const attemptNumber =
+        (player.caseAttempts[caseID] || 0) + 1;
+
+    player.caseAttempts[caseID] = attemptNumber;
+
+    // Prepare evidence details
+    const evidenceDetails = currentCase.evidence
+        .filter(evidence =>
+            progress.collectedEvidence.includes(evidence.id)
+        )
+        .map(evidence => ({
+            id: evidence.id,
+            title: evidence.title
+        }));
+
+    // Save activity
     addActivity(
         player,
-        "LEVEL UP!",
-        `Congratulations! You reached Level ${player.level}.`
+        firstCompletion ? "Case Completed" : "Case Replayed",
+        firstCompletion
+            ? `${currentCase.title} — Earned ${reward} XP.`
+            : `${currentCase.title} — Replay attempt completed.`
     );
-}
 
-    // UNLOCK NEXT CASE
+    // Save player before creating report
+    Storage.savePlayer(player);
 
+    // Save permanent investigation report
+    Storage.addInvestigationReport(username, {
+
+        caseID: caseID,
+
+        caseTitle: currentCase.title,
+
+        caseNumber: currentCase.number,
+
+        difficulty: currentCase.difficulty,
+
+        score: progress.score,
+
+        xpEarned: reward,
+
+        collectedEvidence: evidenceDetails,
+
+        submittedAnswer:
+            document.getElementById("answerInput").value.trim(),
+
+        hintsUsed: progress.hintsUsed,
+
+        wrongAttempts: progress.wrongAttempts,
+
+        timeTakenSeconds: elapsed,
+
+        challengeCompleted: progress.challengeCompleted,
+
+        attemptNumber: attemptNumber,
+
+        isReplay: !firstCompletion
+
+    });
+
+    // Refresh player data
+    player = Storage.getPlayer(username);
+
+    // Show completion screen
+    document.querySelector(".game-layout")
+        .classList.add("hidden");
+
+    document.querySelector(".case-hero")
+        .classList.add("hidden");
+
+    document.getElementById("completionScreen")
+        .classList.remove("hidden");
+
+    document.getElementById("earnedXP").textContent =
+        firstCompletion
+            ? `+${reward} XP`
+            : "REPLAY COMPLETED — NO EXTRA XP";
+
+    document.getElementById("finalScore").textContent =
+        progress.score + " POINTS";
+
+    document.getElementById("completionMessage").textContent =
+        firstCompletion
+            ? currentCase.question.explanation
+            : "Replay successfully completed! Your new investigation report has been saved.";
+
+    // Next case button
     const currentIndex = CASES.findIndex(
         item => item.id === caseID
     );
 
     const nextCase = CASES[currentIndex + 1];
 
-    if (nextCase) {
+    const nextButton =
+        document.getElementById("nextCaseButton");
 
-        if (!player.unlockedCases.includes(nextCase.id)) {
-
-            player.unlockedCases.push(nextCase.id);
-
-        }
-
-    }
-
-// CREATE ACHIEVEMENT
-
-player.achievements = player.achievements || [];
-
-const achievement = {
-
-    id: `achievement_${caseID}`,
-
-    title: `${currentCase.title} Completed`,
-
-    description: `Successfully solved Case ${currentCase.number}.`
-
-};
-// FIRST CASE SOLVED
-if (player.completedCases.length >= 1) {
-    unlockAchievement(
-        player,
-        "case_solver",
-        "Case Solver",
-        "Successfully completed your first investigation.",
-        "⟡"
-    );
-}
-
-// MASTER ANALYST
-if (player.completedCases.length >= 5) {
-    unlockAchievement(
-        player,
-        "master_analyst",
-        "Master Analyst",
-        "Successfully completed 5 investigations.",
-        "⟁"
-    );
-}
-
-// ELITE INVESTIGATOR
-if (player.level >= 5) {
-    unlockAchievement(
-        player,
-        "elite_investigator",
-        "Elite Investigator",
-        "Reached Level 5.",
-        "⌬"
-    );
-}
-// PREVENT DUPLICATE ACHIEVEMENTS
-
-const alreadyUnlocked = player.achievements.some(
-    item => item.id === achievement.id
-);
-
-if (!alreadyUnlocked) {
-
-    player.achievements.push(achievement);
-
-}
-    // RECORD ACTIVITY
-
-    addActivity(
-        player,
-        "Case Completed",
-        `${currentCase.title} — Earned ${reward} XP.`
-    );
-
-
-    // SAVE PLAYER
-
-    
-// =====================================
-// PHASE 08 - SAVE INVESTIGATION REPORT
-// =====================================
-
-// Calculate attempt number
-player.caseAttempts = player.caseAttempts || {};
-
-const attemptNumber =
-    (player.caseAttempts[caseID] || 0) + 1;
-
-player.caseAttempts[caseID] = attemptNumber;
-
-// Prepare collected evidence details
-const evidenceDetails = currentCase.evidence
-    .filter(evidence =>
-        progress.collectedEvidence.includes(evidence.id)
-    )
-    .map(evidence => ({
-        id: evidence.id,
-        title: evidence.title
-    }));
-
-// Save player progress first
-Storage.savePlayer(player);
-
-// Create permanent investigation report
-Storage.addInvestigationReport(username, {
-
-    caseID: caseID,
-
-    caseTitle: currentCase.title,
-
-    caseNumber: currentCase.number,
-
-    difficulty: currentCase.difficulty,
-
-    score: progress.score,
-
-    xpEarned: reward,
-
-    collectedEvidence: evidenceDetails,
-
-    submittedAnswer:
-        document.getElementById("answerInput").value.trim(),
-
-    hintsUsed: progress.hintsUsed,
-
-    wrongAttempts: progress.wrongAttempts,
-
-    timeTakenSeconds: elapsed,
-
-    challengeCompleted: progress.challengeCompleted,
-
-    attemptNumber: attemptNumber,
-
-    isReplay: false
-
-});
-
-// Refresh player data
-player = Storage.getPlayer(username);
-
-// Final save
-Storage.savePlayer(player);
-
-
-
-    // SHOW COMPLETION
-
-    document.querySelector(".game-layout").classList.add("hidden");
-
-    document.querySelector(".case-hero").classList.add("hidden");
-
-    document.getElementById("completionScreen")
-        .classList.remove("hidden");
-
-    document.getElementById("earnedXP").textContent =
-        `+${reward} XP`;
-        document.getElementById("finalScore").textContent =
-    progress.score + " POINTS";
-
-    document.getElementById("completionMessage").textContent =
-        currentCase.question.explanation;
-
-
-    // NEXT CASE BUTTON
-
-    const nextButton = document.getElementById("nextCaseButton");
-
-    if (nextCase) {
+    if (
+        nextCase &&
+        player.unlockedCases.includes(nextCase.id)
+    ) {
 
         nextButton.disabled = false;
-
         nextButton.textContent = "NEXT INVESTIGATION →";
 
     } else {
 
         nextButton.disabled = true;
-
         nextButton.textContent = "ALL CASES COMPLETED";
 
     }
 
 }
-
 
 // ACTIVITY HELPER
 
@@ -782,13 +782,45 @@ function checkPreviousCompletion() {
 
     player = Storage.getPlayer(username);
 
+    // Allow the investigator to play again
+    if (isReplay) {
+
+        const replayProgress = {
+            collectedEvidence: [],
+            hintsUsed: 0,
+            wrongAttempts: 0,
+            score: 0,
+            timerStartedAt: null,
+            timedOut: false,
+            challengeFailed: false,
+            challengeCompleted: false
+        };
+
+        player.caseProgress[caseID] = replayProgress;
+
+        Storage.savePlayer(player);
+
+        document.querySelector(".game-layout")
+            .classList.remove("hidden");
+
+        document.querySelector(".case-hero")
+            .classList.remove("hidden");
+
+        document.getElementById("completionScreen")
+            .classList.add("hidden");
+
+        return;
+    }
+
     if (!player.completedCases.includes(caseID)) {
         return;
     }
 
-    document.querySelector(".game-layout").classList.add("hidden");
+    document.querySelector(".game-layout")
+        .classList.add("hidden");
 
-    document.querySelector(".case-hero").classList.add("hidden");
+    document.querySelector(".case-hero")
+        .classList.add("hidden");
 
     document.getElementById("completionScreen")
         .classList.remove("hidden");
@@ -803,21 +835,44 @@ function checkPreviousCompletion() {
 
     const nextCase = CASES[index + 1];
 
-    const nextButton = document.getElementById("nextCaseButton");
+    const nextButton =
+        document.getElementById("nextCaseButton");
 
     if (nextCase && player.unlockedCases.includes(nextCase.id)) {
 
         nextButton.disabled = false;
-
         nextButton.textContent = "NEXT INVESTIGATION →";
 
     } else {
 
         nextButton.disabled = true;
-
         nextButton.textContent = "INVESTIGATION COMPLETED";
 
     }
+
+    // Create replay button
+    let replayButton = document.getElementById("replayCaseButton");
+
+    if (!replayButton) {
+
+        replayButton = document.createElement("button");
+
+        replayButton.id = "replayCaseButton";
+
+        replayButton.textContent = "↻ REPLAY INVESTIGATION";
+
+        replayButton.className = "replay-case-button";
+
+        nextButton.parentElement.appendChild(replayButton);
+
+    }
+
+    replayButton.onclick = () => {
+
+        window.location.href =
+            `case.html?case=${caseID}&replay=1`;
+
+    };
 
 }
 
@@ -828,11 +883,12 @@ function checkPreviousCompletion() {
 function initializeAdvancedSystems() {
 
     player = Storage.getPlayer(username);
-
-    if (player.completedCases.includes(caseID)) {
-        return;
-    }
-
+if (
+    player.completedCases.includes(caseID) &&
+    !isReplay
+) {
+    return;
+}
     const progress = getCaseProgress();
 
     document.getElementById("scoreMultiplier").textContent =

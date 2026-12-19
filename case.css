@@ -697,3 +697,23 @@
         padding: 13px;
     }
 }
+/* =====================================
+   PHASE 08 - REPLAY BUTTON
+===================================== */
+
+.replay-case-button {
+    background: rgba(54, 217, 255, 0.1);
+    color: #36D9FF;
+    border: 1px solid #36D9FF;
+    padding: 12px 20px;
+    border-radius: 7px;
+    font-weight: 700;
+    cursor: pointer;
+    margin: 10px;
+    transition: 0.3s;
+}
+
+.replay-case-button:hover {
+    background: #36D9FF;
+    color: #080D18;
+}

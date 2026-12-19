@@ -1,0 +1,215 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Investigation History | ZERO TRACE</title>
+
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="dashboard.css">
+    <link rel="stylesheet" href="responsive.css">
+    <link rel="stylesheet" href="history.css">
+</head>
+
+<body class="history-page">
+
+    <div class="history-layout">
+
+        <!-- SIDEBAR -->
+        <aside class="history-sidebar">
+
+            <div class="history-logo">
+                ZERO<span>TRACE</span>_
+            </div>
+
+            <p class="sidebar-label">MAIN MENU</p>
+
+            <nav class="history-nav">
+
+                <a href="dashboard.html">⌂ Dashboard</a>
+
+                <a href="dashboard.html#missions">▣ Missions</a>
+
+                <a href="evidence.html">⌕ Evidence Room</a>
+
+                <a href="leaderboard.html">♛ Leaderboard</a>
+
+                <a href="dashboard.html#achievements">◇ Achievements</a>
+
+                <a href="history.html" class="active">
+                    ▤ Investigation History
+                </a>
+
+            </nav>
+
+            <button id="logoutBtn" class="history-logout">
+                ⇥ Logout
+            </button>
+
+        </aside>
+
+
+        <!-- MAIN CONTENT -->
+        <main class="history-main">
+
+            <header class="history-header">
+
+                <div>
+                    <p class="history-eyebrow">
+                        INVESTIGATOR RECORDS
+                    </p>
+
+                    <h1>Investigation History</h1>
+
+                    <p class="history-subtitle">
+                        Review your completed cases and investigation records.
+                    </p>
+                </div>
+
+                <a href="dashboard.html" class="back-dashboard">
+                    ← Dashboard
+                </a>
+
+            </header>
+
+
+            <!-- STATISTICS -->
+            <section class="history-stats">
+
+                <div class="history-stat-card">
+                    <span>Total Reports</span>
+                    <h2 id="totalReports">0</h2>
+                    <p>Saved investigations</p>
+                </div>
+
+                <div class="history-stat-card">
+                    <span>Total Attempts</span>
+                    <h2 id="totalAttempts">0</h2>
+                    <p>Investigation sessions</p>
+                </div>
+
+                <div class="history-stat-card">
+                    <span>XP Earned</span>
+                    <h2 id="totalHistoryXP">0</h2>
+                    <p>From saved reports</p>
+                </div>
+
+            </section>
+<!-- INVESTIGATION ANALYTICS -->
+<section class="history-analytics">
+
+    <div class="history-section-heading">
+        <div>
+            <p class="history-eyebrow">PERFORMANCE OVERVIEW</p>
+            <h2>Investigation Analytics</h2>
+        </div>
+    </div>
+
+    <div class="analytics-grid">
+
+        <div class="analytics-card">
+            <span>Average Score</span>
+            <h3 id="averageScore">0</h3>
+        </div>
+
+        <div class="analytics-card">
+            <span>Cases Completed</span>
+            <h3 id="completedCount">0</h3>
+        </div>
+
+        <div class="analytics-card">
+            <span>Most Investigated</span>
+            <h3 id="mostInvestigated">---</h3>
+        </div>
+
+    </div>
+
+    <div class="analytics-chart-card">
+        <h3>Investigation Score History</h3>
+        <canvas id="scoreChart"></canvas>
+    </div>
+
+</section>
+
+            <!-- REPORTS -->
+            <section class="history-section">
+
+                <div class="history-section-heading">
+
+                    <div>
+                        <p class="history-eyebrow">
+                            RECORD ARCHIVE
+                        </p>
+
+                        <h2>Completed Investigations</h2>
+                    </div>
+
+                    <span id="reportCount" class="report-count">
+                        0 RECORDS
+                    </span>
+
+                </div>
+
+
+                <div id="historyReports" class="history-reports">
+
+                    <!-- Reports will be loaded using history.js -->
+
+                </div>
+
+
+                <div id="emptyHistory" class="empty-history">
+
+                    <div class="empty-history-icon">▤</div>
+
+                    <h3>No Investigation Reports Yet</h3>
+
+                    <p>
+                        Your completed investigation reports will appear here.
+                    </p>
+
+                    <a href="dashboard.html" class="history-action">
+                        Explore Cases
+                    </a>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
+
+
+    <!-- REPORT DETAILS MODAL -->
+    <div id="reportModal" class="report-modal">
+
+        <div class="report-modal-content">
+
+            <button id="closeReportModal" class="close-report">
+                ×
+            </button>
+
+            <p class="history-eyebrow">INVESTIGATION REPORT</p>
+<h2 id="modalCaseTitle">Case Report</h2>
+
+<button id="exportReportBtn" class="view-report-btn">
+    ↓ DOWNLOAD PDF REPORT
+</button>
+
+<div id="modalReportDetails"></div>
+        </div>
+
+    </div>
+<script src="storage.js"></script>
+
+<!-- PDF Library -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script src="history.js"></script>
+</body>
+
+</html>
