@@ -618,7 +618,72 @@ if (!alreadyUnlocked) {
 
     // SAVE PLAYER
 
-    Storage.savePlayer(player);
+    
+// =====================================
+// PHASE 08 - SAVE INVESTIGATION REPORT
+// =====================================
+
+// Calculate attempt number
+player.caseAttempts = player.caseAttempts || {};
+
+const attemptNumber =
+    (player.caseAttempts[caseID] || 0) + 1;
+
+player.caseAttempts[caseID] = attemptNumber;
+
+// Prepare collected evidence details
+const evidenceDetails = currentCase.evidence
+    .filter(evidence =>
+        progress.collectedEvidence.includes(evidence.id)
+    )
+    .map(evidence => ({
+        id: evidence.id,
+        title: evidence.title
+    }));
+
+// Save player progress first
+Storage.savePlayer(player);
+
+// Create permanent investigation report
+Storage.addInvestigationReport(username, {
+
+    caseID: caseID,
+
+    caseTitle: currentCase.title,
+
+    caseNumber: currentCase.number,
+
+    difficulty: currentCase.difficulty,
+
+    score: progress.score,
+
+    xpEarned: reward,
+
+    collectedEvidence: evidenceDetails,
+
+    submittedAnswer:
+        document.getElementById("answerInput").value.trim(),
+
+    hintsUsed: progress.hintsUsed,
+
+    wrongAttempts: progress.wrongAttempts,
+
+    timeTakenSeconds: elapsed,
+
+    challengeCompleted: progress.challengeCompleted,
+
+    attemptNumber: attemptNumber,
+
+    isReplay: false
+
+});
+
+// Refresh player data
+player = Storage.getPlayer(username);
+
+// Final save
+Storage.savePlayer(player);
+
 
 
     // SHOW COMPLETION

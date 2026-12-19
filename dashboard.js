@@ -31,18 +31,30 @@ function initializeDashboard() {
 
     dashboardPlayer = Storage.getPlayer(currentUser);
 
-    const totalXP = Number(
-        dashboardPlayer.totalXP ?? dashboardPlayer.xp ?? 0
-    );
+    // XP AND LEVEL SYSTEM
 
-    const level = Math.floor(totalXP / 500) + 1;
+const totalXP = Math.max(
+    0,
+    Number(dashboardPlayer.totalXP ?? dashboardPlayer.xp ?? 0)
+);
 
-    const currentLevelXP = totalXP % 500;
+const level = Math.floor(totalXP / 500) + 1;
 
-    const remainingXP = 500 - currentLevelXP;
+const currentLevelXP = totalXP % 500;
 
-    const progress = (currentLevelXP / 500) * 100;
+const remainingXP = 500 - currentLevelXP;
 
+const progress = (currentLevelXP / 500) * 100;
+
+// SAVE UPDATED PLAYER LEVEL
+
+dashboardPlayer.level = level;
+
+dashboardPlayer.totalXP = totalXP;
+
+dashboardPlayer.xp = totalXP;
+
+Storage.savePlayer(dashboardPlayer);
     // PROFILE
 
     document.getElementById("welcomeName").textContent =
@@ -79,20 +91,28 @@ function initializeDashboard() {
     document.getElementById("xpFill").style.width =
         `${progress}%`;
 
-    // STATISTICS
+    // PLAYER STATISTICS
 
-    document.getElementById("completedCases").textContent =
-        dashboardPlayer.completedCases.length;
+const completedCases =
+    dashboardPlayer.completedCases || [];
 
-    document.getElementById("evidenceCount").textContent =
-        dashboardPlayer.collectedEvidence.length;
+const collectedEvidence =
+    dashboardPlayer.collectedEvidence || [];
 
-    document.getElementById("achievementCount").textContent =
-        dashboardPlayer.achievements.length;
+const achievements =
+    dashboardPlayer.achievements || [];
 
-    document.getElementById("evidencePreviewCount").textContent =
-        dashboardPlayer.collectedEvidence.length;
+document.getElementById("completedCases").textContent =
+    completedCases.length;
 
+document.getElementById("evidenceCount").textContent =
+    collectedEvidence.length;
+
+document.getElementById("achievementCount").textContent =
+    achievements.length;
+
+document.getElementById("evidencePreviewCount").textContent =
+    collectedEvidence.length;
     // GAME CONTENT
 
     renderMissions();
@@ -304,6 +324,8 @@ function loadActivities() {
 
 // ACHIEVEMENTS
 
+// ACHIEVEMENTS
+
 function loadAchievements() {
 
     const container = document.getElementById("achievementList");
@@ -320,7 +342,6 @@ function loadAchievements() {
         );
 
         return;
-
     }
 
     achievements.forEach(achievement => {
@@ -333,7 +354,24 @@ function loadAchievements() {
 
         icon.className = "achievement-icon";
 
-        icon.textContent = "✧";
+        // PROFESSIONAL ACHIEVEMENT ICONS
+        const achievementIcons = {
+            first_discovery: "⌖",
+            case_solver: "⟡",
+            elite_investigator: "⌬",
+            master_analyst: "⟁",
+            evidence_expert: "⦿"
+        };
+
+        const achievementID =
+            typeof achievement === "string"
+                ? achievement
+                : achievement.id;
+
+        icon.textContent =
+            (typeof achievement === "object" && achievement.icon)
+                ? achievement.icon
+                : achievementIcons[achievementID] || "✧";
 
         const details = document.createElement("div");
 

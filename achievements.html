@@ -1,0 +1,75 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZERO TRACE | Achievements</title>
+
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="achievements.css">
+</head>
+
+<body>
+
+    <main class="achievements-page">
+
+        <header class="achievements-header">
+            <div>
+                <p class="eyebrow">ZERO TRACE / PLAYER REWARDS</p>
+                <h1>Achievement Center</h1>
+                <p class="subtitle">
+                    Track your progress. Unlock your potential.
+                </p>
+            </div>
+
+            <a href="dashboard.html" class="back-button">
+                ← Dashboard
+            </a>
+        </header>
+
+        <section class="achievement-stats">
+
+            <div class="stat-card">
+                <span>UNLOCKED</span>
+                <h2 id="unlockedCount">0</h2>
+            </div>
+
+            <div class="stat-card">
+                <span>AVAILABLE</span>
+                <h2 id="totalCount">0</h2>
+            </div>
+
+            <div class="stat-card">
+                <span>COMPLETION</span>
+                <h2 id="completionRate">0%</h2>
+            </div>
+
+        </section>
+
+        <section class="achievement-section">
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">YOUR REWARDS</p>
+                    <h2>Achievement Collection</h2>
+                </div>
+
+                <span class="collection-label">INVESTIGATOR RECORDS</span>
+            </div>
+
+            <div id="achievementGrid" class="achievement-grid"></div>
+
+        </section>
+
+        <footer class="page-footer">
+            ZERO TRACE // INVESTIGATION SYSTEM
+        </footer>
+
+    </main>
+
+    <script src="storage.js"></script>
+    <script src="achievements.js"></script>
+
+</body>
+</html>

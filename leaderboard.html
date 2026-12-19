@@ -1,0 +1,138 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>ZERO TRACE | Leaderboard</title>
+
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="leaderboard.css">
+
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+
+    <header class="leaderboard-header">
+
+        <div class="logo">
+            ZERO <span>TRACE</span>
+        </div>
+
+        <nav>
+            
+            <a href="dashboard.html">Dashboard</a>
+            <a href="evidence.html">Evidence Archive</a>
+            <a href="leaderboard.html" class="active">Leaderboard</a>
+        </nav>
+        <nav class="sidebar-nav">
+
+    <a href="dashboard.html" class="nav-link active">
+        <span>⌂</span>
+        Dashboard
+    </a>
+
+    <a href="evidence.html" class="nav-link">
+        <span>◈</span>
+        Evidence Archive
+    </a>
+
+    <a href="leaderboard.html" class="nav-link">
+        <span>🏆</span>
+        Leaderboard
+    </a>
+
+</nav>
+        <div class="user-info">
+            <span id="leaderboardUsername">INVESTIGATOR</span>
+            <button id="logoutBtn">LOGOUT</button>
+        </div>
+
+    </header>
+
+    <main class="leaderboard-container">
+
+        <section class="leaderboard-hero">
+
+            <p class="eyebrow">ZERO TRACE NETWORK</p>
+
+            <h1>GLOBAL <span>RANKINGS</span></h1>
+
+            <p>
+                Track investigator progress, earn experience points
+                and compete for the highest position.
+            </p>
+
+        </section>
+
+        <section class="leaderboard-stats">
+
+            <div class="stat-card">
+                <span>TOTAL INVESTIGATORS</span>
+                <h2 id="totalPlayers">0</h2>
+            </div>
+
+            <div class="stat-card">
+                <span>YOUR RANK</span>
+                <h2 id="yourRank">--</h2>
+            </div>
+
+            <div class="stat-card">
+                <span>YOUR TOTAL XP</span>
+                <h2 id="yourXP">0</h2>
+            </div>
+
+        </section>
+
+        <section class="ranking-section">
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">PERFORMANCE RECORD</p>
+                    <h2>INVESTIGATOR RANKINGS</h2>
+                </div>
+
+                <span class="live-label">PLAYER STANDINGS</span>
+            </div>
+
+            <div class="table-wrapper">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>RANK</th>
+                            <th>INVESTIGATOR</th>
+                            <th>LEVEL</th>
+                            <th>COMPLETED CASES</th>
+                            <th>TOTAL XP</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="leaderboardBody">
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p id="emptyMessage" class="empty-message hidden">
+                No investigator records found.
+            </p>
+
+        </section>
+
+        <footer>
+            ZERO TRACE © 2026 | DIGITAL INVESTIGATION NETWORK
+        </footer>
+
+    </main>
+
+    <script src="storage.js"></script>
+    <script src="leaderboard.js"></script>
+
+</body>
+</html>
