@@ -1,60 +1,109 @@
 
 /* =====================================
    ZERO TRACE - ADVANCED DASHBOARD
+   PHASE 09: MONGODB INTEGRATION
 ===================================== */
 
+// Get current logged-in user
 const currentUser = Storage.getSession();
 
-let dashboardPlayer = currentUser
-    ? Storage.getPlayer(currentUser)
-    : null;
+let dashboardPlayer = null;
 
 
-// LOGIN PROTECTION
+// =====================================
+// LOGIN PROTECTION + MONGODB SYNC
+// =====================================
 
-if (!dashboardPlayer) {
+async function startDashboard() {
 
-    Storage.logout();
+    if (!currentUser) {
 
-    window.location.replace("index.html");
+        Storage.logout();
 
-} else {
+        window.location.replace("index.html");
 
+        return;
+
+    }
+
+    try {
+
+        // Get latest player data from MongoDB
+        dashboardPlayer = await Storage.refreshPlayer(currentUser);
+
+    } catch (error) {
+
+        console.warn(
+            "Using locally saved player data:",
+            error
+        );
+
+        // Use local data if MongoDB is unavailable
+        dashboardPlayer = Storage.getPlayer(currentUser);
+
+    }
+
+    if (!dashboardPlayer) {
+
+        Storage.logout();
+
+        window.location.replace("index.html");
+
+        return;
+
+    }
+
+    // Initialize dashboard after loading player data
     initializeDashboard();
 
 }
 
 
-// INITIALIZE
+// Start dashboard
+startDashboard();
+
+
+// =====================================
+// INITIALIZE DASHBOARD
+// =====================================
 
 function initializeDashboard() {
 
     dashboardPlayer = Storage.getPlayer(currentUser);
 
+    if (!dashboardPlayer) {
+        Storage.logout();
+        window.location.replace("index.html");
+        return;
+    }
+
     // XP AND LEVEL SYSTEM
 
-const totalXP = Math.max(
-    0,
-    Number(dashboardPlayer.totalXP ?? dashboardPlayer.xp ?? 0)
-);
+    const totalXP = Math.max(
+        0,
+        Number(dashboardPlayer.totalXP ?? dashboardPlayer.xp ?? 0)
+    );
 
-const level = Math.floor(totalXP / 500) + 1;
+    const level = Math.floor(totalXP / 500) + 1;
 
-const currentLevelXP = totalXP % 500;
+    const currentLevelXP = totalXP % 500;
 
-const remainingXP = 500 - currentLevelXP;
+    const remainingXP = 500 - currentLevelXP;
 
-const progress = (currentLevelXP / 500) * 100;
+    const progress = (currentLevelXP / 500) * 100;
 
-// SAVE UPDATED PLAYER LEVEL
 
-dashboardPlayer.level = level;
+    // SAVE UPDATED PLAYER LEVEL
 
-dashboardPlayer.totalXP = totalXP;
+    dashboardPlayer.level = level;
 
-dashboardPlayer.xp = totalXP;
+    dashboardPlayer.totalXP = totalXP;
 
-Storage.savePlayer(dashboardPlayer);
+    dashboardPlayer.xp = totalXP;
+
+    Storage.savePlayer(dashboardPlayer);
+
+
     // PROFILE
 
     document.getElementById("welcomeName").textContent =
@@ -69,6 +118,7 @@ Storage.savePlayer(dashboardPlayer);
     document.getElementById("levelAvatar").textContent =
         dashboardPlayer.username.charAt(0).toUpperCase();
 
+
     // LEVEL
 
     document.getElementById("playerLevel").textContent =
@@ -76,6 +126,7 @@ Storage.savePlayer(dashboardPlayer);
 
     document.getElementById("rankName").textContent =
         getRank(level);
+
 
     // XP
 
@@ -91,28 +142,31 @@ Storage.savePlayer(dashboardPlayer);
     document.getElementById("xpFill").style.width =
         `${progress}%`;
 
+
     // PLAYER STATISTICS
 
-const completedCases =
-    dashboardPlayer.completedCases || [];
+    const completedCases =
+        dashboardPlayer.completedCases || [];
 
-const collectedEvidence =
-    dashboardPlayer.collectedEvidence || [];
+    const collectedEvidence =
+        dashboardPlayer.collectedEvidence || [];
 
-const achievements =
-    dashboardPlayer.achievements || [];
+    const achievements =
+        dashboardPlayer.achievements || [];
 
-document.getElementById("completedCases").textContent =
-    completedCases.length;
+    document.getElementById("completedCases").textContent =
+        completedCases.length;
 
-document.getElementById("evidenceCount").textContent =
-    collectedEvidence.length;
+    document.getElementById("evidenceCount").textContent =
+        collectedEvidence.length;
 
-document.getElementById("achievementCount").textContent =
-    achievements.length;
+    document.getElementById("achievementCount").textContent =
+        achievements.length;
 
-document.getElementById("evidencePreviewCount").textContent =
-    collectedEvidence.length;
+    document.getElementById("evidencePreviewCount").textContent =
+        collectedEvidence.length;
+
+
     // GAME CONTENT
 
     renderMissions();
@@ -124,7 +178,9 @@ document.getElementById("evidencePreviewCount").textContent =
 }
 
 
+// =====================================
 // RANK SYSTEM
+// =====================================
 
 function getRank(level) {
 
@@ -143,7 +199,9 @@ function getRank(level) {
 }
 
 
+// =====================================
 // DYNAMIC MISSION CARDS
+// =====================================
 
 function renderMissions() {
 
@@ -165,15 +223,18 @@ function renderMissions() {
 
         card.className = "mission-card";
 
+
         const top = document.createElement("div");
 
         top.className = "mission-top";
+
 
         const number = document.createElement("span");
 
         number.className = "case-number";
 
         number.textContent = `CASE ${item.number}`;
+
 
         const difficulty = document.createElement("span");
 
@@ -187,7 +248,9 @@ function renderMissions() {
                 : "medium"
         );
 
+
         top.append(number, difficulty);
+
 
         const symbol = document.createElement("div");
 
@@ -195,25 +258,31 @@ function renderMissions() {
 
         symbol.textContent = "◈";
 
+
         const title = document.createElement("h3");
 
         title.textContent = item.title;
+
 
         const description = document.createElement("p");
 
         description.textContent = item.description;
 
+
         const footer = document.createElement("div");
 
         footer.className = "mission-footer";
+
 
         const reward = document.createElement("span");
 
         reward.textContent = `REWARD: ${item.reward} XP`;
 
+
         const button = document.createElement("button");
 
         button.className = "mission-button";
+
 
         if (isCompleted) {
 
@@ -245,7 +314,9 @@ function renderMissions() {
 
         }
 
+
         footer.append(reward, button);
+
 
         card.append(
             top,
@@ -262,7 +333,9 @@ function renderMissions() {
 }
 
 
+// =====================================
 // RECENT ACTIVITIES
+// =====================================
 
 function loadActivities() {
 
@@ -271,6 +344,7 @@ function loadActivities() {
     container.replaceChildren();
 
     const activities = dashboardPlayer.activities || [];
+
 
     if (!activities.length) {
 
@@ -283,11 +357,13 @@ function loadActivities() {
 
     }
 
+
     [...activities].reverse().slice(0, 5).forEach(activity => {
 
         const item = document.createElement("div");
 
         item.className = "activity-item";
+
 
         const icon = document.createElement("div");
 
@@ -295,21 +371,26 @@ function loadActivities() {
 
         icon.textContent = "◈";
 
+
         const details = document.createElement("div");
+
 
         const title = document.createElement("h4");
 
         title.textContent = activity.title;
 
+
         const description = document.createElement("p");
 
         description.textContent = activity.description;
+
 
         const time = document.createElement("time");
 
         time.textContent = activity.date
             ? new Date(activity.date).toLocaleString()
             : "Recently";
+
 
         details.append(title, description, time);
 
@@ -322,9 +403,9 @@ function loadActivities() {
 }
 
 
+// =====================================
 // ACHIEVEMENTS
-
-// ACHIEVEMENTS
+// =====================================
 
 function loadAchievements() {
 
@@ -334,6 +415,7 @@ function loadAchievements() {
 
     const achievements = dashboardPlayer.achievements || [];
 
+
     if (!achievements.length) {
 
         showEmpty(
@@ -342,7 +424,9 @@ function loadAchievements() {
         );
 
         return;
+
     }
+
 
     achievements.forEach(achievement => {
 
@@ -350,30 +434,43 @@ function loadAchievements() {
 
         item.className = "achievement-item";
 
+
         const icon = document.createElement("div");
 
         icon.className = "achievement-icon";
 
+
         // PROFESSIONAL ACHIEVEMENT ICONS
+
         const achievementIcons = {
+
             first_discovery: "⌖",
+
             case_solver: "⟡",
+
             elite_investigator: "⌬",
+
             master_analyst: "⟁",
+
             evidence_expert: "⦿"
+
         };
+
 
         const achievementID =
             typeof achievement === "string"
                 ? achievement
                 : achievement.id;
 
+
         icon.textContent =
             (typeof achievement === "object" && achievement.icon)
                 ? achievement.icon
                 : achievementIcons[achievementID] || "✧";
 
+
         const details = document.createElement("div");
+
 
         const title = document.createElement("h4");
 
@@ -382,12 +479,14 @@ function loadAchievements() {
                 ? achievement
                 : achievement.title;
 
+
         const description = document.createElement("p");
 
         description.textContent =
             typeof achievement === "string"
                 ? "Achievement unlocked."
                 : achievement.description;
+
 
         details.append(title, description);
 
@@ -400,7 +499,9 @@ function loadAchievements() {
 }
 
 
+// =====================================
 // EMPTY STATE
+// =====================================
 
 function showEmpty(container, message) {
 
@@ -415,7 +516,9 @@ function showEmpty(container, message) {
 }
 
 
+// =====================================
 // LOGOUT
+// =====================================
 
 document.getElementById("logoutBtn").addEventListener("click", () => {
 
@@ -428,4 +531,3 @@ document.getElementById("logoutBtn").addEventListener("click", () => {
     }
 
 });
-
