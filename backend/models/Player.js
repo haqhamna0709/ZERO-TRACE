@@ -2,10 +2,25 @@
 const mongoose = require("mongoose");
 
 const playerSchema = new mongoose.Schema({
+
+    // Player Information
     username: {
         type: String,
         required: true,
-        unique: true
+        unique: true,
+        lowercase: true,
+        trim: true
+    },
+
+    // Game Statistics
+    level: {
+        type: Number,
+        default: 1
+    },
+
+    xp: {
+        type: Number,
+        default: 0
     },
 
     totalXP: {
@@ -13,11 +28,7 @@ const playerSchema = new mongoose.Schema({
         default: 0
     },
 
-    level: {
-        type: Number,
-        default: 1
-    },
-
+    // Case Management
     unlockedCases: {
         type: [String],
         default: ["case001"]
@@ -28,8 +39,37 @@ const playerSchema = new mongoose.Schema({
         default: []
     },
 
+    // Investigation Data
+    collectedEvidence: {
+        type: [mongoose.Schema.Types.Mixed],
+        default: []
+    },
+
+    caseProgress: {
+        type: mongoose.Schema.Types.Mixed,
+        default: {}
+    },
+
+    caseAttempts: {
+        type: mongoose.Schema.Types.Mixed,
+        default: {}
+    },
+
+    // Achievements
     achievements: {
-        type: [String],
+        type: [mongoose.Schema.Types.Mixed],
+        default: []
+    },
+
+    // Activity History
+    activities: {
+        type: [mongoose.Schema.Types.Mixed],
+        default: []
+    },
+
+    // Investigation Reports - Phase 08
+    investigationReports: {
+        type: [mongoose.Schema.Types.Mixed],
         default: []
     }
 
