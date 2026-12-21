@@ -1,4 +1,4 @@
-
+```javascript
 const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
@@ -11,10 +11,7 @@ const Player = require("./models/Player");
 
 const app = express();
 
-// =====================================
-// MIDDLEWARE
-// =====================================
-
+// Middleware
 app.use(cors());
 app.use(express.json());
 
@@ -27,7 +24,7 @@ app.get("/", (req, res) => {
 });
 
 // =====================================
-// API STATUS
+// BACKEND STATUS
 // =====================================
 
 app.get("/api/status", (req, res) => {
@@ -38,7 +35,7 @@ app.get("/api/status", (req, res) => {
 });
 
 // =====================================
-// MONGODB STATUS
+// DATABASE STATUS
 // =====================================
 
 app.get("/api/db-status", (req, res) => {
@@ -55,14 +52,13 @@ app.get("/api/db-status", (req, res) => {
 });
 
 // =====================================
-// USER REGISTRATION API
+// REGISTER API
 // =====================================
 
 app.post("/api/register", async (req, res) => {
     try {
         const { username, email, password } = req.body;
 
-        // Validate input
         if (!username || !password) {
             return res.status(400).json({
                 message: "Username and password are required."
@@ -88,7 +84,6 @@ app.post("/api/register", async (req, res) => {
                 ? email.trim().toLowerCase()
                 : undefined;
 
-        // Check existing account
         const conditions = [
             { username: cleanUsername }
         ];
@@ -107,10 +102,10 @@ app.post("/api/register", async (req, res) => {
             });
         }
 
-        // Hash password
+        // Hash password before saving
         const passwordHash = await bcrypt.hash(password, 12);
 
-        // Create user account
+        // Create user
         const newUser = await User.create({
             username: cleanUsername,
             email: cleanEmail,
@@ -123,12 +118,10 @@ app.post("/api/register", async (req, res) => {
                 username: cleanUsername
             });
         } catch (playerError) {
-            // Remove account if profile creation fails
             await User.findByIdAndDelete(newUser._id);
             throw playerError;
         }
 
-        // Success response
         res.status(201).json({
             message: "ZERO TRACE account created successfully!",
             user: {
@@ -154,7 +147,76 @@ app.post("/api/register", async (req, res) => {
 });
 
 // =====================================
-// START SERVER & CONNECT DATABASE
+// LOGIN API
+// =====================================
+
+app.post("/api/login", async (req, res) => {
+    try {
+        const { username, password } = req.body;
+
+        if (!username || !password) {
+            return res.status(400).json({
+                message: "Username and password are required."
+            });
+        }
+
+        const cleanUsername = username.trim().toLowerCase();
+
+        // Find user
+        const user = await User.findOne({
+            username: cleanUsername
+        });
+
+        if (!user) {
+            return res.status(401).json({
+                message: "Invalid username or password."
+            });
+        }
+
+        // Verify password
+        const passwordMatches = await bcrypt.compare(
+            password,
+            user.passwordHash
+        );
+
+        if (!passwordMatches) {
+            return res.status(401).json({
+                message: "Invalid username or password."
+            });
+        }
+
+        // Find player profile
+        const player = await Player.findOne({
+            username: cleanUsername
+        });
+
+        if (!player) {
+            return res.status(404).json({
+                message: "Player profile not found."
+            });
+        }
+
+        res.status(200).json({
+            message: "Login successful!",
+            user: {
+                id: user._id,
+                username: user.username,
+                email: user.email
+            },
+            player: player
+        });
+
+    } catch (error) {
+        console.error("Login error:", error.message);
+
+        res.status(500).json({
+            message: "Login failed."
+        });
+    }
+});
+
+// =====================================
+// START SERVER
 // =====================================
 
 const PORT = process.env.PORT || 3001;
@@ -162,7 +224,9 @@ const PORT = process.env.PORT || 3001;
 async function startServer() {
     try {
         if (!process.env.MONGO_URI) {
-            throw new Error("MONGO_URI is missing from .env file.");
+            throw new Error(
+                "MONGO_URI is missing from .env file."
+            );
         }
 
         await mongoose.connect(process.env.MONGO_URI);
@@ -186,3 +250,4 @@ async function startServer() {
 }
 
 startServer();
+```
