@@ -189,7 +189,87 @@ app.post("/api/login", async (req, res) => {
         });
     }
 });
+// =====================================
+// PLAYER PROGRESS APIs
+// =====================================
 
+// GET PLAYER PROGRESS
+app.get("/api/player/:username", async (req, res) => {
+    try {
+        const username = req.params.username.trim().toLowerCase();
+
+        const player = await Player.findOne({ username });
+
+        if (!player) {
+            return res.status(404).json({
+                message: "Player not found."
+            });
+        }
+
+        res.status(200).json(player);
+
+    } catch (error) {
+        console.error("Get player error:", error.message);
+
+        res.status(500).json({
+            message: "Could not retrieve player progress."
+        });
+    }
+});
+
+
+// UPDATE PLAYER PROGRESS
+app.put("/api/player/:username", async (req, res) => {
+    try {
+        const username = req.params.username.trim().toLowerCase();
+
+        const allowedFields = [
+            "level",
+            "xp",
+            "totalXP",
+            "unlockedCases",
+            "completedCases",
+            "collectedEvidence",
+            "caseProgress",
+            "caseAttempts",
+            "achievements",
+            "activities",
+            "investigationReports"
+        ];
+
+        const updates = {};
+
+        allowedFields.forEach(field => {
+            if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+                updates[field] = req.body[field];
+            }
+        });
+
+        const player = await Player.findOneAndUpdate(
+            { username },
+            { $set: updates },
+            { new: true, runValidators: true }
+        );
+
+        if (!player) {
+            return res.status(404).json({
+                message: "Player not found."
+            });
+        }
+
+        res.status(200).json({
+            message: "Player progress saved successfully!",
+            player
+        });
+
+    } catch (error) {
+        console.error("Update player error:", error.message);
+
+        res.status(500).json({
+            message: "Could not save player progress."
+        });
+    }
+});
 // START SERVER
 const PORT = process.env.PORT || 3001;
 
