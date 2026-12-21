@@ -3,7 +3,6 @@ const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
-
 require("dotenv").config();
 
 const User = require("./models/User");
@@ -11,22 +10,15 @@ const Player = require("./models/Player");
 
 const app = express();
 
-// Middleware
 app.use(cors());
 app.use(express.json());
 
-// =====================================
-// HOME ROUTE
-// =====================================
-
+// HOME
 app.get("/", (req, res) => {
     res.send("ZERO TRACE Backend is Running!");
 });
 
-// =====================================
 // BACKEND STATUS
-// =====================================
-
 app.get("/api/status", (req, res) => {
     res.json({
         project: "ZERO TRACE",
@@ -34,27 +26,21 @@ app.get("/api/status", (req, res) => {
     });
 });
 
-// =====================================
 // DATABASE STATUS
-// =====================================
-
 app.get("/api/db-status", (req, res) => {
-    const isConnected = mongoose.connection.readyState === 1;
+    const connected = mongoose.connection.readyState === 1;
 
     res.json({
         project: "ZERO TRACE",
         database: "MongoDB Atlas",
-        connected: isConnected,
-        status: isConnected
+        connected,
+        status: connected
             ? "Database connected successfully"
             : "Database not connected"
     });
 });
 
-// =====================================
-// REGISTER API
-// =====================================
-
+// REGISTER
 app.post("/api/register", async (req, res) => {
     try {
         const { username, email, password } = req.body;
@@ -84,9 +70,7 @@ app.post("/api/register", async (req, res) => {
                 ? email.trim().toLowerCase()
                 : undefined;
 
-        const conditions = [
-            { username: cleanUsername }
-        ];
+        const conditions = [{ username: cleanUsername }];
 
         if (cleanEmail) {
             conditions.push({ email: cleanEmail });
@@ -102,17 +86,14 @@ app.post("/api/register", async (req, res) => {
             });
         }
 
-        // Hash password before saving
         const passwordHash = await bcrypt.hash(password, 12);
 
-        // Create user
         const newUser = await User.create({
             username: cleanUsername,
             email: cleanEmail,
             passwordHash
         });
 
-        // Create player profile
         try {
             await Player.create({
                 username: cleanUsername
@@ -122,7 +103,7 @@ app.post("/api/register", async (req, res) => {
             throw playerError;
         }
 
-        res.status(201).json({
+        return res.status(201).json({
             message: "ZERO TRACE account created successfully!",
             user: {
                 id: newUser._id,
@@ -140,16 +121,13 @@ app.post("/api/register", async (req, res) => {
             });
         }
 
-        res.status(500).json({
+        return res.status(500).json({
             message: "Registration failed."
         });
     }
 });
 
-// =====================================
-// LOGIN API
-// =====================================
-
+// LOGIN
 app.post("/api/login", async (req, res) => {
     try {
         const { username, password } = req.body;
@@ -162,7 +140,6 @@ app.post("/api/login", async (req, res) => {
 
         const cleanUsername = username.trim().toLowerCase();
 
-        // Find user
         const user = await User.findOne({
             username: cleanUsername
         });
@@ -173,7 +150,6 @@ app.post("/api/login", async (req, res) => {
             });
         }
 
-        // Verify password
         const passwordMatches = await bcrypt.compare(
             password,
             user.passwordHash
@@ -185,7 +161,6 @@ app.post("/api/login", async (req, res) => {
             });
         }
 
-        // Find player profile
         const player = await Player.findOne({
             username: cleanUsername
         });
@@ -196,7 +171,7 @@ app.post("/api/login", async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Login successful!",
             user: {
                 id: user._id,
@@ -209,24 +184,19 @@ app.post("/api/login", async (req, res) => {
     } catch (error) {
         console.error("Login error:", error.message);
 
-        res.status(500).json({
+        return res.status(500).json({
             message: "Login failed."
         });
     }
 });
 
-// =====================================
 // START SERVER
-// =====================================
-
 const PORT = process.env.PORT || 3001;
 
 async function startServer() {
     try {
         if (!process.env.MONGO_URI) {
-            throw new Error(
-                "MONGO_URI is missing from .env file."
-            );
+            throw new Error("MONGO_URI is missing from .env file.");
         }
 
         await mongoose.connect(process.env.MONGO_URI);
@@ -234,17 +204,11 @@ async function startServer() {
         console.log("MongoDB Connected Successfully!");
 
         app.listen(PORT, () => {
-            console.log(
-                `ZERO TRACE Server running on port ${PORT}`
-            );
+            console.log(`ZERO TRACE Server running on port ${PORT}`);
         });
 
     } catch (error) {
-        console.error(
-            "MongoDB connection failed:",
-            error.message
-        );
-
+        console.error("MongoDB connection failed:", error.message);
         process.exit(1);
     }
 }
