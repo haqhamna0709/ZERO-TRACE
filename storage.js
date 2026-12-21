@@ -1,119 +1,210 @@
 
 /* =================================
    ZERO TRACE - STORAGE SYSTEM
-   PHASE 08: INVESTIGATION HISTORY
+   PHASE 09: LOCAL + MONGODB STORAGE
 ================================= */
+
+const API_URL = "http://localhost:3001/api";
 
 const Storage = {
 
+    // Keeps local saves immediate and sends MongoDB updates in order.
+    _syncQueues: {},
+
     // Get all registered accounts
     getAccounts() {
-
         try {
             return JSON.parse(
                 localStorage.getItem("ztAccounts") || "{}"
             );
-
         } catch {
             return {};
         }
-
     },
 
     // Save registered accounts
     saveAccounts(accounts) {
-
         localStorage.setItem(
             "ztAccounts",
             JSON.stringify(accounts)
         );
-
     },
 
     // Get player information
     getPlayer(username) {
-
         if (!username) return null;
 
         const players = this.getAllPlayers();
-
         const player = players[username.toLowerCase()] || null;
 
         if (!player) return null;
 
-        // Add new Phase 08 properties to existing players
         return this.ensurePlayerSchema(player);
-
     },
 
-    // Get all players
+    // Get all locally cached players
     getAllPlayers() {
-
         try {
             return JSON.parse(
                 localStorage.getItem("ztPlayers") || "{}"
             );
-
         } catch {
             return {};
         }
-
     },
 
-    // Ensure existing players have the new properties
+    // Ensure existing players have all required properties
     ensurePlayerSchema(player) {
+        if (!player) return null;
 
         player.completedCases = player.completedCases || [];
-
         player.unlockedCases = player.unlockedCases || ["case001"];
-
         player.collectedEvidence = player.collectedEvidence || [];
-
         player.achievements = player.achievements || [];
-
         player.activities = player.activities || [];
-
         player.caseProgress = player.caseProgress || {};
-
         player.investigationReports =
             player.investigationReports || [];
-
         player.caseAttempts = player.caseAttempts || {};
 
-        return player;
+        if (player.level == null) player.level = 1;
+        if (player.xp == null) player.xp = 0;
+        if (player.totalXP == null) player.totalXP = 0;
 
+        return player;
     },
 
-    // Save player progress
-    savePlayer(player) {
+    // Save locally first, then synchronize with MongoDB
+    savePlayer(player, syncToServer = true) {
+        if (!player || !player.username) {
+            console.error("Cannot save player: username is missing.");
+            return null;
+        }
 
         player = this.ensurePlayerSchema(player);
 
+        const username = player.username.toLowerCase();
         const players = this.getAllPlayers();
 
-        players[player.username.toLowerCase()] = player;
+        players[username] = player;
 
         localStorage.setItem(
             "ztPlayers",
             JSON.stringify(players)
         );
 
+        if (syncToServer) {
+            this.syncPlayerToMongoDB(player);
+        }
+
+        return player;
+    },
+
+    // Send player progress to MongoDB in sequence
+    syncPlayerToMongoDB(player) {
+        if (!player || !player.username) return;
+
+        const username = player.username.toLowerCase();
+
+        const playerData = {
+            level: player.level,
+            xp: player.xp,
+            totalXP: player.totalXP,
+            unlockedCases: player.unlockedCases,
+            completedCases: player.completedCases,
+            collectedEvidence: player.collectedEvidence,
+            caseProgress: player.caseProgress,
+            caseAttempts: player.caseAttempts,
+            achievements: player.achievements,
+            activities: player.activities,
+            investigationReports: player.investigationReports
+        };
+
+        const previousSave =
+            this._syncQueues[username] || Promise.resolve();
+
+        this._syncQueues[username] = previousSave
+            .catch(() => {
+                // Continue even if an earlier save failed.
+            })
+            .then(async () => {
+
+                const response = await fetch(
+                    `${API_URL}/player/${encodeURIComponent(username)}`,
+                    {
+                        method: "PUT",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(playerData)
+                    }
+                );
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+
+                    throw new Error(
+                        `MongoDB save failed (${response.status}): ${errorText}`
+                    );
+                }
+
+                return response.json().catch(() => ({}));
+            })
+            .catch(error => {
+                console.error(
+                    "Could not sync player progress to MongoDB:",
+                    error
+                );
+            });
+    },
+
+    // Refresh player data from MongoDB
+    async refreshPlayer(username) {
+        if (!username) return null;
+
+        try {
+            const response = await fetch(
+                `${API_URL}/player/${encodeURIComponent(username.toLowerCase())}`
+            );
+
+            if (!response.ok) {
+                throw new Error(
+                    `Player refresh failed (${response.status}).`
+                );
+            }
+
+            const data = await response.json();
+            const player = data.player || data;
+
+            if (!player || !player.username) {
+                throw new Error(
+                    "The server did not return valid player data."
+                );
+            }
+
+            return this.savePlayer(player, false);
+
+        } catch (error) {
+            console.error(
+                "Could not refresh player from MongoDB:",
+                error
+            );
+
+            throw error;
+        }
     },
 
     // Get investigation reports
     getInvestigationReports(username) {
-
         const player = this.getPlayer(username);
 
         if (!player) return [];
 
         return player.investigationReports;
-
     },
 
     // Save a completed investigation report
     addInvestigationReport(username, report) {
-
         const player = this.getPlayer(username);
 
         if (!player) return null;
@@ -127,25 +218,19 @@ const Storage = {
                 Math.random().toString(36).slice(2, 8),
 
             caseID: report.caseID || "",
-
             caseTitle: report.caseTitle || "Unknown Case",
-
             caseNumber: report.caseNumber || "",
-
             difficulty: report.difficulty || "BEGINNER",
 
             completedAt: new Date().toISOString(),
 
             score: Number(report.score) || 0,
-
             xpEarned: Number(report.xpEarned) || 0,
 
             collectedEvidence: report.collectedEvidence || [],
-
             submittedAnswer: report.submittedAnswer || "",
 
             hintsUsed: Number(report.hintsUsed) || 0,
-
             wrongAttempts: Number(report.wrongAttempts) || 0,
 
             timeTakenSeconds:
@@ -155,7 +240,6 @@ const Storage = {
                 Boolean(report.challengeCompleted),
 
             attemptNumber: Number(report.attemptNumber) || 1,
-
             isReplay: Boolean(report.isReplay)
 
         };
@@ -165,23 +249,19 @@ const Storage = {
         this.savePlayer(player);
 
         return newReport;
-
     },
 
-    // Get the number of attempts for a particular case
+    // Get number of attempts for a particular case
     getCaseAttemptCount(username, caseID) {
-
         const player = this.getPlayer(username);
 
         if (!player) return 0;
 
         return player.caseAttempts[caseID] || 0;
-
     },
 
     // Start a new investigation attempt
     startCaseAttempt(username, caseID) {
-
         const player = this.getPlayer(username);
 
         if (!player) return 0;
@@ -192,38 +272,32 @@ const Storage = {
         this.savePlayer(player);
 
         return player.caseAttempts[caseID];
-
     },
 
     // Create login session
     setSession(username) {
-
         sessionStorage.setItem(
             "ztCurrentUser",
             username
         );
-
     },
 
     // Get current logged-in user
     getSession() {
-
         return sessionStorage.getItem("ztCurrentUser");
-
     },
 
     // End session
     logout() {
-
         sessionStorage.removeItem("ztCurrentUser");
-
     }
 
 };
 
 
 // =================================
-// PASSWORD HASHING
+// LEGACY PASSWORD HASHING
+// Backend authentication uses bcrypt.
 // =================================
 
 async function hashPassword(password, salt) {
@@ -267,15 +341,11 @@ function createNewPlayer(username) {
         username: username,
 
         level: 1,
-
         xp: 0,
-
         totalXP: 0,
 
         completedCases: [],
-
         unlockedCases: ["case001"],
-
         collectedEvidence: [],
 
         achievements: [],
@@ -288,13 +358,8 @@ function createNewPlayer(username) {
             }
         ],
 
-        // Existing investigation progress
         caseProgress: {},
-
-        // Phase 08: Permanent investigation reports
         investigationReports: [],
-
-        // Phase 08: Number of attempts per case
         caseAttempts: {},
 
         createdAt: new Date().toISOString()
