@@ -1,4 +1,7 @@
+const bcrypt = require("bcryptjs");
 
+const User = require("./models/User");
+const Player = require("./models/Player");
 const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
