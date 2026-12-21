@@ -172,7 +172,8 @@ loginForm.addEventListener("submit", async (event) => {
         if (!data.user || !data.player) {
             throw new Error("Invalid server response.");
         }
-
+       // Save MongoDB player information locally
+Storage.savePlayer(data.player, false);
         // Save login session
         Storage.setSession(data.user.username);
 
