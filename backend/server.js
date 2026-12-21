@@ -21,7 +21,19 @@ app.get("/api/status", (req, res) => {
         status: "Backend is working successfully"
     });
 });
+// MongoDB connection status
+app.get("/api/db-status", (req, res) => {
+    const isConnected = mongoose.connection.readyState === 1;
 
+    res.json({
+        project: "ZERO TRACE",
+        database: "MongoDB Atlas",
+        connected: isConnected,
+        status: isConnected
+            ? "Database connected successfully"
+            : "Database not connected"
+    });
+});
 // MongoDB connection
 mongoose.connect(process.env.MONGO_URI)
     .then(() => {
