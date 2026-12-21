@@ -1,7 +1,11 @@
 
 /* =================================
    ZERO TRACE - AUTHENTICATION
+   PHASE 09: MONGODB AUTHENTICATION
 ================================= */
+
+// Backend URL
+const API_URL = "http://localhost:3001/api";
 
 const loginSection = document.getElementById("loginSection");
 const registerSection = document.getElementById("registerSection");
@@ -14,64 +18,40 @@ const message = document.getElementById("message");
 const showRegister = document.getElementById("showRegister");
 const showLogin = document.getElementById("showLogin");
 
-
 // CHECK EXISTING SESSION
-
 const existingUser = Storage.getSession();
 
-if (existingUser && Storage.getPlayer(existingUser)) {
-
+if (existingUser) {
     window.location.replace("dashboard.html");
-
 }
 
-
 // SWITCH TO REGISTRATION
-
 showRegister.addEventListener("click", () => {
-
     loginSection.classList.add("hidden");
     registerSection.classList.remove("hidden");
-
     clearMessage();
-
 });
-
 
 // SWITCH TO LOGIN
-
 showLogin.addEventListener("click", () => {
-
     registerSection.classList.add("hidden");
     loginSection.classList.remove("hidden");
-
     clearMessage();
-
 });
 
-
 // MESSAGE SYSTEM
-
 function showMessage(text, error = false) {
-
     message.textContent = text;
-
     message.className = error ? "error" : "";
-
 }
 
 function clearMessage() {
-
     message.textContent = "";
     message.className = "";
-
 }
 
-
 // REGISTRATION
-
 registerForm.addEventListener("submit", async (event) => {
-
     event.preventDefault();
 
     const username = document
@@ -89,45 +69,24 @@ registerForm.addEventListener("submit", async (event) => {
     const usernamePattern = /^[a-zA-Z0-9_]{3,20}$/;
 
     if (!usernamePattern.test(username)) {
-
         showMessage(
             "Username must be 3-20 characters using letters, numbers or underscores.",
             true
         );
-
         return;
-
     }
 
     if (password.length < 8) {
-
         showMessage(
             "Password must contain at least 8 characters.",
             true
         );
-
         return;
-
     }
 
     if (password !== confirmPassword) {
-
         showMessage("Passwords do not match.", true);
-
         return;
-
-    }
-
-    const accounts = Storage.getAccounts();
-
-    const accountKey = username.toLowerCase();
-
-    if (accounts[accountKey]) {
-
-        showMessage("Username already exists.", true);
-
-        return;
-
     }
 
     const submitButton = registerForm.querySelector("button");
@@ -136,31 +95,22 @@ registerForm.addEventListener("submit", async (event) => {
     submitButton.textContent = "CREATING ACCOUNT...";
 
     try {
+        const response = await fetch(`${API_URL}/register`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                username,
+                password
+            })
+        });
 
-        const salt = crypto.randomUUID();
+        const data = await response.json();
 
-        const passwordHash = await hashPassword(
-            password,
-            salt
-        );
-
-        accounts[accountKey] = {
-
-            username: username,
-
-            salt: salt,
-
-            passwordHash: passwordHash,
-
-            createdAt: new Date().toISOString()
-
-        };
-
-        Storage.saveAccounts(accounts);
-
-        const player = createNewPlayer(username);
-
-        Storage.savePlayer(player);
+        if (!response.ok) {
+            throw new Error(data.message || "Registration failed.");
+        }
 
         registerForm.reset();
 
@@ -169,36 +119,23 @@ registerForm.addEventListener("submit", async (event) => {
         );
 
         setTimeout(() => {
-
             registerSection.classList.add("hidden");
-
             loginSection.classList.remove("hidden");
-
             clearMessage();
-
         }, 1500);
 
     } catch (error) {
-
-        showMessage(
-            "Registration failed. Please use Live Server.",
-            true
-        );
+        showMessage(error.message, true);
 
     } finally {
-
         submitButton.disabled = false;
-        submitButton.innerHTML = 'CREATE ACCOUNT <span>→</span>';
-
+        submitButton.innerHTML =
+            'CREATE ACCOUNT <span>→</span>';
     }
-
 });
 
-
 // LOGIN
-
 loginForm.addEventListener("submit", async (event) => {
-
     event.preventDefault();
 
     const username = document
@@ -209,67 +146,48 @@ loginForm.addEventListener("submit", async (event) => {
         .getElementById("loginPassword")
         .value;
 
-    const accounts = Storage.getAccounts();
-
-    const account = accounts[username.toLowerCase()];
-
-    if (!account) {
-
-        showMessage("Account not found.", true);
-
-        return;
-
-    }
-
     const submitButton = loginForm.querySelector("button");
 
     submitButton.disabled = true;
     submitButton.textContent = "VERIFYING...";
 
     try {
+        const response = await fetch(`${API_URL}/login`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                username,
+                password
+            })
+        });
 
-        const enteredHash = await hashPassword(
-            password,
-            account.salt
-        );
+        const data = await response.json();
 
-        if (enteredHash !== account.passwordHash) {
-
-            showMessage("Incorrect password.", true);
-
-            return;
-
+        if (!response.ok) {
+            throw new Error(data.message || "Login failed.");
         }
 
-        const player = Storage.getPlayer(account.username);
-
-        if (!player) {
-
-            showMessage("Player profile not found.", true);
-
-            return;
-
+        if (!data.user || !data.player) {
+            throw new Error("Invalid server response.");
         }
 
-        Storage.setSession(account.username);
+        // Save login session
+        Storage.setSession(data.user.username);
 
         showMessage("ACCESS GRANTED!");
 
         setTimeout(() => {
-
             window.location.replace("dashboard.html");
-
         }, 700);
 
     } catch (error) {
-
-        showMessage("Login failed. Please try again.", true);
+        showMessage(error.message, true);
 
     } finally {
-
         submitButton.disabled = false;
-        submitButton.innerHTML = 'ACCESS SYSTEM <span>→</span>';
-
+        submitButton.innerHTML =
+            'ACCESS SYSTEM <span>→</span>';
     }
-
 });
