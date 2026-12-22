@@ -1,61 +1,69 @@
 
-/* =====================================
+/* ============================================
    ZERO TRACE - INVESTIGATION ENGINE
-   MongoDB-connected startup
-===================================== */
+   Phase 11: Final Testing and Bug Fixes
+============================================ */
 
 const username = Storage.getSession();
+
 let player = null;
+let timerInterval = null;
+let timeRemaining = 0;
+let gameStarted = false;
+let gameCompleted = false;
+let timeExpired = false;
+let answerSubmitted = false;
+let hintUsed = false;
+let wrongAttempts = 0;
+let attemptNumber = 1;
+let submittedAnswer = "";
 
 const params = new URLSearchParams(window.location.search);
 const caseID = params.get("case") || "case001";
 const isReplay = params.get("replay") === "1";
+
 const currentCase = CASES.find(item => item.id === caseID);
 
-let timerInterval = null;
-
-const DIFFICULTY_SETTINGS = {
+const difficultySettings = {
     BEGINNER: { time: 600, multiplier: 1 },
     INTERMEDIATE: { time: 480, multiplier: 1.5 },
     ADVANCED: { time: 360, multiplier: 2 },
     EXPERT: { time: 300, multiplier: 3 }
 };
 
-const difficultySettings =
-    DIFFICULTY_SETTINGS[currentCase?.difficulty] ||
-    DIFFICULTY_SETTINGS.BEGINNER;
+const settings = difficultySettings[currentCase?.difficulty] ||
+    difficultySettings.BEGINNER;
 
-// Load the latest player information from MongoDB before starting the game.
+const $ = id => document.getElementById(id);
+
+
+/* ============================================
+   INITIALIZE GAME
+============================================ */
+
 async function startGame() {
+
     if (!username) {
-        Storage.logout();
-        window.location.replace("index.html");
+        window.location.href = "index.html";
         return;
     }
 
     try {
         player = await Storage.refreshPlayer(username);
     } catch (error) {
-        console.warn("Could not refresh player from MongoDB. Using local data.", error);
+        console.warn("Using locally saved player data:", error);
         player = Storage.getPlayer(username);
     }
 
     if (!player) {
         Storage.logout();
-        window.location.replace("index.html");
+        window.location.href = "index.html";
         return;
     }
 
-    // Keep older player records safe if any arrays are missing.
-    player.unlockedCases = Array.isArray(player.unlockedCases)
-        ? player.unlockedCases
-        : ["case001"];
-    player.completedCases = Array.isArray(player.completedCases)
-        ? player.completedCases
-        : [];
-
     if (!currentCase) {
-        window.location.replace("dashboard.html");
+        alert("Investigation not found.");
+        window.location.href = "dashboard.html";
         return;
     }
 
@@ -63,564 +71,654 @@ async function startGame() {
         !player.unlockedCases.includes(caseID) &&
         !player.completedCases.includes(caseID)
     ) {
-        window.location.replace("dashboard.html");
+        alert("This investigation is currently locked.");
+        window.location.href = "dashboard.html";
         return;
     }
+
+    player = Storage.ensurePlayerSchema(player);
 
     initializeGame();
 }
 
-startGame();
-
-
-// INITIALIZE GAME
 
 function initializeGame() {
 
-    document.getElementById("casePlayerName").textContent =
-        player.username.toUpperCase();
+    $("casePlayerName").textContent = player.username || username;
+    $("caseNumber").textContent = caseID.replace("case", "");
+    $("caseTitle").textContent = currentCase.title;
+    $("caseDescription").textContent = currentCase.description || "";
+    $("caseDifficulty").textContent = currentCase.difficulty;
+    $("caseReward").textContent = `${currentCase.xpReward} XP REWARD`;
 
-    document.getElementById("caseNumber").textContent =
-        currentCase.number;
+    $("questionText").textContent =
+        currentCase.question?.text || "Analyze the evidence and submit your answer.";
 
-    document.getElementById("caseTitle").textContent =
-        currentCase.title;
-
-    document.getElementById("caseDescription").textContent =
-        currentCase.description;
-
-    document.getElementById("caseDifficulty").textContent =
-        currentCase.difficulty;
-
-    document.getElementById("caseReward").textContent =
-        `${currentCase.reward} XP REWARD`;
-
-    document.getElementById("questionText").textContent =
-        currentCase.question.text;
+    $("scoreMultiplier").textContent = `${settings.multiplier}x`;
 
     renderBriefing();
-
     renderEvidence();
 
-    updateProgress();
+    initializeProgress();
+
+    if (typeof Storage.startCaseAttempt === "function") {
+        attemptNumber = Storage.startCaseAttempt(username, caseID);
+        player = Storage.getPlayer(username);
+    }
 
     checkPreviousCompletion();
 
-    initializeAdvancedSystems();
+    initializeTimer();
+    initializeHints();
+    initializeAnswerForm();
+    initializeRetryButton();
+    initializeNextCaseButton();
 
-    setupGameEvents();
+    updateScore();
+    updateChallengeStatus();
 
+    gameStarted = true;
 }
 
 
-// RENDER CASE BRIEFING
+/* ============================================
+   INVESTIGATION BRIEFING
+============================================ */
 
 function renderBriefing() {
 
-    const briefingContainer =
-        document.getElementById("briefingContent");
+    const container = $("briefingList");
+    container.replaceChildren();
 
-    if (!briefingContainer) return;
+    const briefing = currentCase.briefing || [];
 
-    briefingContainer.innerHTML = `
-        <h3>CASE BRIEFING</h3>
-        <p>${currentCase.briefing || currentCase.description}</p>
-    `;
+    const items = Array.isArray(briefing) ? briefing : [briefing];
 
+    items.forEach(item => {
+
+        const paragraph = document.createElement("p");
+        paragraph.textContent = item;
+
+        container.appendChild(paragraph);
+    });
 }
 
 
-// RENDER EVIDENCE
+/* ============================================
+   EVIDENCE SYSTEM
+============================================ */
 
 function renderEvidence() {
 
-    const evidenceContainer =
-        document.getElementById("evidenceContainer");
+    const container = $("evidenceList");
+    container.replaceChildren();
 
-    if (!evidenceContainer) return;
+    const evidenceItems = currentCase.evidence || [];
 
-    evidenceContainer.innerHTML = "";
+    evidenceItems.forEach((evidence, index) => {
 
-    currentCase.evidence.forEach((evidence, index) => {
+        const card = document.createElement("div");
+        card.className = "evidence-card";
 
-        const evidenceCard = document.createElement("div");
+        const title = document.createElement("h4");
+        title.textContent = evidence.title || "Recovered Evidence";
 
-        evidenceCard.className = "evidence-card";
+        const description = document.createElement("p");
+        description.textContent = evidence.content || "";
 
-        evidenceCard.innerHTML = `
-            <h3>${evidence.title}</h3>
-            <p>${evidence.description}</p>
-            <button onclick="collectEvidence(${index})">
-                Collect Evidence
-            </button>
-        `;
+        const button = document.createElement("button");
+        button.type = "button";
 
-        evidenceContainer.appendChild(evidenceCard);
+        const alreadyCollected = isEvidenceCollected(evidence.id);
 
+        button.textContent = alreadyCollected
+            ? "EVIDENCE COLLECTED"
+            : "COLLECT EVIDENCE";
+
+        button.disabled = alreadyCollected;
+
+        button.addEventListener("click", () => {
+            collectEvidence(index);
+        });
+
+        card.append(title, description, button);
+        container.appendChild(card);
     });
-
 }
 
-
-// COLLECT EVIDENCE
-
-function collectEvidence(index) {
-
-    const evidence = currentCase.evidence[index];
-
-    if (!evidence) return;
-
-    player = Storage.getPlayer(username);
-
-    if (!player) return;
-
-    if (!Array.isArray(player.collectedEvidence)) {
-        player.collectedEvidence = [];
-    }
-
-    const evidenceID = evidence.id || `${caseID}_${index}`;
-
-    const alreadyCollected = player.collectedEvidence.some(
-        item => item.id === evidenceID
-    );
-
-    if (alreadyCollected) {
-        alert("You have already collected this evidence!");
-        return;
-    }
-
-    player.collectedEvidence.push({
-        id: evidenceID,
-        caseID: caseID,
-        title: evidence.title,
-        description: evidence.description,
-        collectedAt: new Date().toISOString()
-    });
-
-    Storage.savePlayer(player);
-
-    alert("Evidence collected successfully!");
-
-    updateProgress();
-
-}
-
-
-// GET CASE PROGRESS
 
 function getCaseProgress() {
 
     player = Storage.getPlayer(username);
 
-    if (!player) return {};
-
-    if (!player.caseProgress) {
-        player.caseProgress = {};
-    }
-
     if (!player.caseProgress[caseID]) {
+
         player.caseProgress[caseID] = {
             collectedEvidence: [],
             hintsUsed: 0,
+            attempts: 0,
             score: 0,
             completed: false
         };
+
+        Storage.savePlayer(player);
     }
 
-    return player.caseProgress[caseID];
+    const progress = player.caseProgress[caseID];
 
+    progress.collectedEvidence =
+        progress.collectedEvidence || [];
+
+    return progress;
 }
 
 
-// UPDATE PROGRESS
-
-function updateProgress() {
-
-    player = Storage.getPlayer(username);
-
-    if (!player) return;
+function isEvidenceCollected(evidenceID) {
 
     const progress = getCaseProgress();
 
-    const collected = progress.collectedEvidence || [];
-
-    const totalEvidence = currentCase.evidence.length;
-
-    const percentage = totalEvidence > 0
-        ? Math.round((collected.length / totalEvidence) * 100)
-        : 0;
-
-    const progressBar = document.getElementById("progressBar");
-
-    const progressText = document.getElementById("progressText");
-
-    if (progressBar) {
-        progressBar.style.width = `${percentage}%`;
-    }
-
-    if (progressText) {
-        progressText.textContent = `${percentage}%`;
-    }
-
+    return progress.collectedEvidence.some(item => {
+        return typeof item === "string"
+            ? item === evidenceID
+            : item.id === evidenceID;
+    });
 }
 
 
-// CHECK PREVIOUS COMPLETION
+function collectEvidence(index) {
 
-function checkPreviousCompletion() {
+    if (!gameStarted || gameCompleted || timeExpired) return;
+
+    const evidence = currentCase.evidence[index];
+
+    if (!evidence || isEvidenceCollected(evidence.id)) return;
 
     player = Storage.getPlayer(username);
 
-    if (!player) return;
+    const progress = getCaseProgress();
 
-    if (
-        Array.isArray(player.completedCases) &&
-        player.completedCases.includes(caseID) &&
-        !isReplay
-    ) {
-        console.log("This case has already been completed.");
+    const evidenceRecord = {
+        id: evidence.id,
+        caseID: caseID,
+        title: evidence.title,
+        content: evidence.content,
+        collectedAt: new Date().toISOString()
+    };
+
+    progress.collectedEvidence.push(evidenceRecord);
+
+    const alreadyInPlayerEvidence = player.collectedEvidence.some(item => {
+        return item.id === evidence.id && item.caseID === caseID;
+    });
+
+    if (!alreadyInPlayerEvidence) {
+        player.collectedEvidence.push(evidenceRecord);
     }
 
+    Storage.savePlayer(player);
+
+    renderEvidence();
+    updateProgress();
 }
 
 
-// ADVANCED SYSTEMS
+/* ============================================
+   EVIDENCE PROGRESS
+============================================ */
 
-function initializeAdvancedSystems() {
+function initializeProgress() {
 
-    initializeTimer();
+    const progress = getCaseProgress();
 
-    initializeHints();
+    if (progress.completed && !isReplay) {
+        showCompletedCaseMessage();
+    }
 
-    initializeScore();
-
+    updateProgress();
 }
 
 
-// TIMER
+function updateProgress() {
 
-let timeRemaining = difficultySettings.time;
+    const progress = getCaseProgress();
+
+    const total = (currentCase.evidence || []).length;
+    const collected = progress.collectedEvidence.length;
+
+    const percentage = total > 0
+        ? (collected / total) * 100
+        : 0;
+
+    $("evidenceProgress").textContent = `${collected} / ${total}`;
+    $("evidenceFill").style.width = `${percentage}%`;
+}
+
+
+/* ============================================
+   PREVIOUS COMPLETION
+============================================ */
+
+function checkPreviousCompletion() {
+
+    if (player.completedCases.includes(caseID)) {
+
+        if (isReplay) {
+            console.log("Replay mode enabled.");
+        } else {
+            showCompletedCaseMessage();
+        }
+    }
+}
+
+
+function showCompletedCaseMessage() {
+
+    $("gameMessage").textContent =
+        "This investigation has already been completed. You can replay it without earning XP again.";
+}
+
+
+/* ============================================
+   TIMER SYSTEM
+============================================ */
 
 function initializeTimer() {
 
-    const timerElement = document.getElementById("timer");
+    timeRemaining = settings.time;
 
-    if (timerElement) {
-        updateTimerDisplay();
-    }
+    updateTimerDisplay();
 
-    if (timerInterval) {
-        clearInterval(timerInterval);
-    }
+    if (gameCompleted || !gameStarted) return;
 
     timerInterval = setInterval(() => {
 
-        if (timeRemaining <= 0) {
+        if (timeRemaining > 0) {
 
-            clearInterval(timerInterval);
+            timeRemaining--;
+            updateTimerDisplay();
+
+        } else {
 
             handleTimeExpired();
-
-            return;
-
         }
 
-        timeRemaining--;
-
-        updateTimerDisplay();
-
     }, 1000);
-
 }
 
 
 function updateTimerDisplay() {
 
-    const timerElement = document.getElementById("timer");
-
-    if (!timerElement) return;
-
     const minutes = Math.floor(timeRemaining / 60);
-
     const seconds = timeRemaining % 60;
 
-    timerElement.textContent =
+    $("caseTimer").textContent =
         `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-
 }
 
 
 function handleTimeExpired() {
 
-    alert("Time is over! Your investigation has ended.");
+    clearInterval(timerInterval);
 
-    player = Storage.getPlayer(username);
+    timeExpired = true;
 
-    if (!player) return;
+    $("caseTimer").textContent = "00:00";
 
-    Storage.savePlayer(player);
+    $("gameMessage").textContent =
+        "Investigation time expired. You can restart this investigation.";
 
+    disableAnswerForm();
+
+    $("retryButton").classList.remove("hidden");
+
+    updateChallengeStatus();
 }
 
 
-// HINT SYSTEM
+/* ============================================
+   HINT SYSTEM
+============================================ */
 
 function initializeHints() {
 
-    const hintButton = document.getElementById("hintButton");
-
-    if (!hintButton) return;
-
-    hintButton.addEventListener("click", showHint);
-
+    $("hintButton").addEventListener("click", showHint);
 }
 
 
 function showHint() {
 
-    player = Storage.getPlayer(username);
-
-    if (!player) return;
+    if (!gameStarted || gameCompleted || timeExpired) return;
 
     const progress = getCaseProgress();
 
-    const hints = currentCase.hints || [];
+    const hint = currentCase.question?.hint;
 
-    if (progress.hintsUsed >= hints.length) {
-        alert("No more hints available!");
+    if (!hint) {
+        $("hintBox").textContent = "No hint is available for this investigation.";
+        $("hintBox").classList.remove("hidden");
         return;
     }
 
-    const hint = hints[progress.hintsUsed];
+    if (!hintUsed) {
 
-    progress.hintsUsed++;
+        hintUsed = true;
+        progress.hintsUsed = (progress.hintsUsed || 0) + 1;
 
-    player.caseProgress[caseID] = progress;
-
-    Storage.savePlayer(player);
-
-    alert(hint);
-
-}
-
-
-// SCORE SYSTEM
-
-function initializeScore() {
-
-    const scoreElement = document.getElementById("score");
-
-    if (!scoreElement) return;
-
-    const progress = getCaseProgress();
-
-    scoreElement.textContent = progress.score || 0;
-
-}
-
-
-// ANSWER CHECKING
-
-function setupGameEvents() {
-
-    const submitButton = document.getElementById("submitAnswer");
-
-    if (submitButton) {
-        submitButton.addEventListener("click", checkAnswer);
+        Storage.savePlayer(player);
     }
 
+    $("hintBox").textContent = hint;
+    $("hintBox").classList.remove("hidden");
+
+    $("hintButton").disabled = true;
+
+    updateChallengeStatus();
+}
+
+
+/* ============================================
+   ANSWER SYSTEM
+============================================ */
+
+function initializeAnswerForm() {
+
+    $("answerForm").addEventListener("submit", event => {
+
+        event.preventDefault();
+        checkAnswer();
+    });
 }
 
 
 function checkAnswer() {
 
-    const answerInput = document.getElementById("answerInput");
+    if (
+        !gameStarted ||
+        gameCompleted ||
+        timeExpired ||
+        answerSubmitted
+    ) {
+        return;
+    }
 
-    if (!answerInput) return;
+    const input = $("answerInput");
 
-    const userAnswer = answerInput.value.trim().toLowerCase();
+    submittedAnswer = input.value.trim();
 
-    if (!userAnswer) {
-        alert("Please enter your answer first.");
+    if (!submittedAnswer) {
+        $("gameMessage").textContent = "Please enter your answer.";
         return;
     }
 
     const correctAnswer =
-        String(currentCase.question.answer).trim().toLowerCase();
+        String(currentCase.question?.answer ?? currentCase.answer ?? "")
+            .trim()
+            .toLowerCase();
 
-    player = Storage.getPlayer(username);
+    if (!correctAnswer) {
+        $("gameMessage").textContent =
+            "The answer configuration for this case is missing.";
+        return;
+    }
 
-    if (!player) return;
+    if (submittedAnswer.toLowerCase() === correctAnswer) {
 
-    const progress = getCaseProgress();
+        answerSubmitted = true;
 
-    if (userAnswer === correctAnswer) {
+        const progress = getCaseProgress();
 
-        const points = 100;
-
-        progress.score = (progress.score || 0) + points;
-
-        player.caseProgress[caseID] = progress;
+        progress.score = (progress.score || 0) + 100;
 
         Storage.savePlayer(player);
 
-        alert("Correct answer! Well done!");
+        $("gameMessage").textContent =
+            "Correct! Investigation evidence successfully analyzed.";
+
+        updateScore();
 
         completeCase();
 
     } else {
 
-        alert("Incorrect answer. Try again!");
+        wrongAttempts++;
 
-        const currentProgress = getCaseProgress();
+        const progress = getCaseProgress();
 
-        currentProgress.attempts =
-            (currentProgress.attempts || 0) + 1;
-
-        player.caseProgress[caseID] = currentProgress;
+        progress.attempts = (progress.attempts || 0) + 1;
 
         Storage.savePlayer(player);
 
-    }
+        $("gameMessage").textContent =
+            "Incorrect answer. Review the evidence and try again.";
 
+        updateChallengeStatus();
+    }
 }
 
 
-// COMPLETE CASE
+/* ============================================
+   SCORE SYSTEM
+============================================ */
+
+function updateScore() {
+
+    const progress = getCaseProgress();
+
+    $("caseScore").textContent = progress.score || 0;
+}
+
+
+/* ============================================
+   SPECIAL CHALLENGE
+============================================ */
+
+function updateChallengeStatus() {
+
+    const challengeCompleted = !hintUsed && wrongAttempts === 0;
+
+    $("challengeStatus").textContent =
+        challengeCompleted
+            ? "CHALLENGE ACTIVE"
+            : "CHALLENGE FAILED";
+}
+
+
+/* ============================================
+   COMPLETE INVESTIGATION
+============================================ */
 
 function completeCase() {
 
-    if (timerInterval) {
-        clearInterval(timerInterval);
-    }
+    if (gameCompleted) return;
+
+    gameCompleted = true;
+
+    clearInterval(timerInterval);
 
     player = Storage.getPlayer(username);
 
-    if (!player) return;
-
-    if (!Array.isArray(player.completedCases)) {
-        player.completedCases = [];
-    }
-
-    if (!player.activities) {
-        player.activities = [];
-    }
+    const progress = getCaseProgress();
 
     const firstCompletion =
         !player.completedCases.includes(caseID);
 
+    progress.completed = true;
+
+    let xpEarned = 0;
+
     if (firstCompletion) {
+
+        xpEarned = currentCase.xpReward || 0;
+
+        player.totalXP = (player.totalXP || 0) + xpEarned;
+        player.xp = player.totalXP;
+
+        player.level = Math.floor(player.totalXP / 500) + 1;
 
         player.completedCases.push(caseID);
 
-        const earnedXP = currentCase.reward || 0;
-
-        player.xp = (player.xp || 0) + earnedXP;
-
-        player.totalXP = (player.totalXP || 0) + earnedXP;
-
-        const currentIndex =
-            CASES.findIndex(item => item.id === caseID);
+        const currentIndex = CASES.findIndex(item => item.id === caseID);
 
         const nextCase = CASES[currentIndex + 1];
 
-        if (nextCase) {
-
-            if (!Array.isArray(player.unlockedCases)) {
-                player.unlockedCases = ["case001"];
-            }
-
-            if (!player.unlockedCases.includes(nextCase.id)) {
-                player.unlockedCases.push(nextCase.id);
-            }
-
+        if (nextCase && !player.unlockedCases.includes(nextCase.id)) {
+            player.unlockedCases.push(nextCase.id);
         }
-
-        player.activities.push({
-            type: "case_completed",
-            caseID: caseID,
-            title: currentCase.title,
-            date: new Date().toISOString()
-        });
-
     }
 
-    if (player.caseProgress && player.caseProgress[caseID]) {
-        player.caseProgress[caseID].completed = true;
-    }
-
-    Storage.savePlayer(player);
+    const challengeCompleted = !hintUsed && wrongAttempts === 0;
 
     if (typeof Storage.addInvestigationReport === "function") {
 
         Storage.addInvestigationReport(username, {
+
             caseID: caseID,
-            title: currentCase.title,
-            score: getCaseProgress().score || 0,
-            completedAt: new Date().toISOString()
+            caseTitle: currentCase.title,
+            caseNumber: caseID.replace("case", ""),
+            difficulty: currentCase.difficulty,
+
+            completedAt: new Date().toISOString(),
+
+            score: progress.score || 0,
+            xpEarned: xpEarned,
+
+            collectedEvidence: progress.collectedEvidence,
+
+            submittedAnswer: submittedAnswer,
+
+            hintsUsed: progress.hintsUsed || 0,
+            wrongAttempts: wrongAttempts,
+
+            timeTakenSeconds: settings.time - timeRemaining,
+
+            challengeCompleted: challengeCompleted,
+
+            attemptNumber: attemptNumber,
+
+            isReplay: isReplay || !firstCompletion
         });
-
     }
 
-    showCompletionMessage();
+    if (typeof player.activities === "undefined") {
+        player.activities = [];
+    }
 
+    player.activities.unshift({
+        type: "case_completed",
+        caseID: caseID,
+        title: currentCase.title,
+        date: new Date().toISOString(),
+        xpEarned: xpEarned
+    });
+
+    Storage.savePlayer(player);
+
+    showCompletionScreen(xpEarned, challengeCompleted);
 }
 
 
-// COMPLETION MESSAGE
+/* ============================================
+   COMPLETION SCREEN
+============================================ */
 
-function showCompletionMessage() {
+function showCompletionScreen(xpEarned, challengeCompleted) {
 
-    const completionContainer =
-        document.getElementById("completionMessage");
+    $("completionMessage").textContent =
+        isReplay
+            ? "Investigation replay completed successfully."
+            : "You have successfully analyzed the evidence and solved this investigation.";
 
-    if (completionContainer) {
+    $("earnedXP").textContent = `+${xpEarned} XP`;
 
-        completionContainer.style.display = "block";
+    $("finalScore").textContent =
+        getCaseProgress().score || 0;
 
-        completionContainer.innerHTML = `
-            <h2>CASE COMPLETED!</h2>
-            <p>Excellent work, investigator!</p>
-            <p>You have successfully solved this case.</p>
-            <button onclick="goToNextCase()">
-                Continue to Next Case
-            </button>
-            <button onclick="window.location.href='dashboard.html'">
-                Back to Dashboard
-            </button>
-        `;
+    $("challengeReward").textContent =
+        challengeCompleted ? "COMPLETED" : "NOT COMPLETED";
 
-    } else {
+    $("completionScreen").classList.remove("hidden");
 
-        alert("Congratulations! You completed the case!");
+    $("retryButton").classList.add("hidden");
 
-    }
+    disableAnswerForm();
 
-}
+    $("hintButton").disabled = true;
 
-
-// GO TO NEXT CASE
-
-function goToNextCase() {
-
-    const index = CASES.findIndex(item => item.id === caseID);
-
-    const nextCase = CASES[index + 1];
-
-    player = Storage.getPlayer(username);
+    const currentIndex = CASES.findIndex(item => item.id === caseID);
+    const nextCase = CASES[currentIndex + 1];
 
     if (
         nextCase &&
         player.unlockedCases.includes(nextCase.id)
     ) {
-
-        window.location.href =
-            `case.html?case=${nextCase.id}`;
-
+        $("nextCaseButton").classList.remove("hidden");
     } else {
-
-        window.location.href = "dashboard.html";
-
+        $("nextCaseButton").classList.add("hidden");
     }
 
+    $("completionScreen").scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+    });
 }
+
+
+/* ============================================
+   NEXT CASE
+============================================ */
+
+function initializeNextCaseButton() {
+
+    $("nextCaseButton").addEventListener("click", goToNextCase);
+}
+
+
+function goToNextCase() {
+
+    const currentIndex = CASES.findIndex(item => item.id === caseID);
+
+    const nextCase = CASES[currentIndex + 1];
+
+    if (!nextCase) {
+        window.location.href = "dashboard.html";
+        return;
+    }
+
+    if (!player.unlockedCases.includes(nextCase.id)) {
+        window.location.href = "dashboard.html";
+        return;
+    }
+
+    window.location.href = `case.html?case=${nextCase.id}`;
+}
+
+
+/* ============================================
+   RESTART INVESTIGATION
+============================================ */
+
+function initializeRetryButton() {
+
+    $("retryButton").addEventListener("click", () => {
+
+        window.location.href = `case.html?case=${caseID}&replay=1`;
+    });
+}
+
+
+/* ============================================
+   DISABLE ANSWER FORM
+============================================ */
+
+function disableAnswerForm() {
+
+    $("answerInput").disabled = true;
+    $("submitAnswer").disabled = true;
+}
+
+
+/* ============================================
+   START APPLICATION
+============================================ */
+
+document.addEventListener("DOMContentLoaded", startGame);
