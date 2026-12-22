@@ -5,7 +5,7 @@
 ================================= */
 
 // Backend URL
-const API_URL = "http://localhost:3001/api";
+// Backend URL is already defined in storage.js
 
 const loginSection = document.getElementById("loginSection");
 const registerSection = document.getElementById("registerSection");
