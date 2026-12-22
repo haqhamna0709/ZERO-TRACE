@@ -4,6 +4,7 @@ const cors = require("cors");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { rateLimit } = require("express-rate-limit");
 
 require("dotenv").config();
 
@@ -18,6 +19,21 @@ const app = express();
 
 app.use(cors());
 app.use(express.json({ limit: "100kb" }));
+
+// =====================================
+// LOGIN RATE LIMITER
+// =====================================
+
+const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+
+    message: {
+        message: "Too many login attempts. Please try again after 15 minutes."
+    }
+});
 
 // =====================================
 // JWT AUTHENTICATION MIDDLEWARE
@@ -96,7 +112,6 @@ app.post("/api/register", async (req, res) => {
     try {
         const { username, email, password } = req.body;
 
-        // Validate input
         if (
             typeof username !== "string" ||
             typeof password !== "string" ||
@@ -110,12 +125,6 @@ app.post("/api/register", async (req, res) => {
 
         const cleanUsername = username.trim().toLowerCase();
 
-        if (!cleanUsername) {
-            return res.status(400).json({
-                message: "Please enter a valid username."
-            });
-        }
-
         if (password.length < 8) {
             return res.status(400).json({
                 message: "Password must contain at least 8 characters."
@@ -127,7 +136,6 @@ app.post("/api/register", async (req, res) => {
                 ? email.trim().toLowerCase()
                 : undefined;
 
-        // Check existing username or email
         const conditions = [
             { username: cleanUsername }
         ];
@@ -191,14 +199,13 @@ app.post("/api/register", async (req, res) => {
 });
 
 // =====================================
-// LOGIN API
+// LOGIN API WITH RATE LIMITING
 // =====================================
 
-app.post("/api/login", async (req, res) => {
+app.post("/api/login", loginLimiter, async (req, res) => {
     try {
         const { username, password } = req.body;
 
-        // Validate input
         if (
             typeof username !== "string" ||
             typeof password !== "string" ||
@@ -246,11 +253,6 @@ app.post("/api/login", async (req, res) => {
             });
         }
 
-        // Check JWT secret
-        if (!process.env.JWT_SECRET) {
-            throw new Error("JWT_SECRET is missing from .env");
-        }
-
         // Generate JWT token
         const token = jwt.sign(
             {
@@ -295,7 +297,6 @@ app.get(
         try {
             const username = req.params.username.toLowerCase();
 
-            // Prevent access to another player's data
             if (req.user.username !== username) {
                 return res.status(403).json({
                     message: "You cannot access another player's data."
@@ -337,14 +338,12 @@ app.put(
         try {
             const username = req.params.username.toLowerCase();
 
-            // Prevent updating another player's data
             if (req.user.username !== username) {
                 return res.status(403).json({
                     message: "You cannot update another player's data."
                 });
             }
 
-            // Only allow approved player fields
             const allowedFields = [
                 "level",
                 "xp",
@@ -417,15 +416,11 @@ const PORT = process.env.PORT || 3001;
 async function startServer() {
     try {
         if (!process.env.MONGO_URI) {
-            throw new Error(
-                "MONGO_URI is missing from .env file."
-            );
+            throw new Error("MONGO_URI is missing from .env file.");
         }
 
         if (!process.env.JWT_SECRET) {
-            throw new Error(
-                "JWT_SECRET is missing from .env file."
-            );
+            throw new Error("JWT_SECRET is missing from .env file.");
         }
 
         await mongoose.connect(process.env.MONGO_URI);
