@@ -17,7 +17,7 @@ const app = express();
 // =====================================
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
 
 // =====================================
 // JWT AUTHENTICATION MIDDLEWARE
@@ -25,28 +25,31 @@ app.use(express.json());
 
 function authenticateToken(req, res, next) {
     const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.split(" ")[1];
 
-    if (!token) {
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
         return res.status(401).json({
             message: "Authentication required."
         });
     }
 
-    jwt.verify(
-        token,
-        process.env.JWT_SECRET,
-        (error, user) => {
-            if (error) {
-                return res.status(403).json({
-                    message: "Invalid or expired token."
-                });
-            }
+    const token = authHeader.split(" ")[1];
 
-            req.user = user;
-            next();
+    if (!token) {
+        return res.status(401).json({
+            message: "Authentication token missing."
+        });
+    }
+
+    jwt.verify(token, process.env.JWT_SECRET, (error, user) => {
+        if (error) {
+            return res.status(403).json({
+                message: "Invalid or expired token."
+            });
         }
-    );
+
+        req.user = user;
+        next();
+    });
 }
 
 // =====================================
@@ -93,9 +96,15 @@ app.post("/api/register", async (req, res) => {
     try {
         const { username, email, password } = req.body;
 
-        if (!username || !password) {
+        // Validate input
+        if (
+            typeof username !== "string" ||
+            typeof password !== "string" ||
+            !username.trim() ||
+            !password
+        ) {
             return res.status(400).json({
-                message: "Username and password are required."
+                message: "Valid username and password are required."
             });
         }
 
@@ -118,6 +127,7 @@ app.post("/api/register", async (req, res) => {
                 ? email.trim().toLowerCase()
                 : undefined;
 
+        // Check existing username or email
         const conditions = [
             { username: cleanUsername }
         ];
@@ -188,9 +198,15 @@ app.post("/api/login", async (req, res) => {
     try {
         const { username, password } = req.body;
 
-        if (!username || !password) {
+        // Validate input
+        if (
+            typeof username !== "string" ||
+            typeof password !== "string" ||
+            !username.trim() ||
+            !password
+        ) {
             return res.status(400).json({
-                message: "Username and password are required."
+                message: "Valid username and password are required."
             });
         }
 
@@ -230,11 +246,12 @@ app.post("/api/login", async (req, res) => {
             });
         }
 
-        // Generate JWT token
+        // Check JWT secret
         if (!process.env.JWT_SECRET) {
             throw new Error("JWT_SECRET is missing from .env");
         }
 
+        // Generate JWT token
         const token = jwt.sign(
             {
                 username: user.username
@@ -278,6 +295,7 @@ app.get(
         try {
             const username = req.params.username.toLowerCase();
 
+            // Prevent access to another player's data
             if (req.user.username !== username) {
                 return res.status(403).json({
                     message: "You cannot access another player's data."
@@ -319,12 +337,14 @@ app.put(
         try {
             const username = req.params.username.toLowerCase();
 
+            // Prevent updating another player's data
             if (req.user.username !== username) {
                 return res.status(403).json({
                     message: "You cannot update another player's data."
                 });
             }
 
+            // Only allow approved player fields
             const allowedFields = [
                 "level",
                 "xp",
@@ -350,6 +370,12 @@ app.put(
                 ) {
                     updates[field] = req.body[field];
                 }
+            }
+
+            if (Object.keys(updates).length === 0) {
+                return res.status(400).json({
+                    message: "No valid player data provided."
+                });
             }
 
             const player = await Player.findOneAndUpdate(
