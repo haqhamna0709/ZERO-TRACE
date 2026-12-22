@@ -1,7 +1,8 @@
 
-/* =====================================
+/* ============================================
    ZERO TRACE - EVIDENCE ENGINE
-===================================== */
+   Fixed: Evidence Collection + Archive Sync
+============================================ */
 
 const archiveUser = Storage.getSession();
 
@@ -12,22 +13,57 @@ let archivePlayer = archiveUser
 let selectedEvidence = [];
 
 
-// AUTHENTICATION
+/* ============================================
+   AUTHENTICATION AND INITIALIZATION
+============================================ */
 
-if (!archivePlayer) {
+async function startEvidenceArchive() {
 
-    Storage.logout();
+    if (!archiveUser) {
+        Storage.logout();
+        window.location.replace("index.html");
+        return;
+    }
 
-    window.location.replace("index.html");
+    // First use locally saved player information.
+    archivePlayer = Storage.getPlayer(archiveUser);
 
-} else {
+    if (!archivePlayer) {
+        Storage.logout();
+        window.location.replace("index.html");
+        return;
+    }
+
+    // Refresh from MongoDB so the archive gets
+    // the latest collected evidence.
+    try {
+
+        archivePlayer = await Storage.refreshPlayer(archiveUser);
+
+        console.log("Evidence Archive synchronized with MongoDB.");
+
+    } catch (error) {
+
+        console.warn(
+            "MongoDB refresh failed. Using locally saved evidence.",
+            error
+        );
+
+        archivePlayer = Storage.getPlayer(archiveUser);
+    }
+
+    if (!archivePlayer) {
+        alert("Unable to load investigator information.");
+        return;
+    }
 
     initializeArchive();
-
 }
 
 
-// INITIALIZE ARCHIVE
+/* ============================================
+   INITIALIZE ARCHIVE
+============================================ */
 
 function initializeArchive() {
 
@@ -44,12 +80,19 @@ function initializeArchive() {
 
     setupArchiveEvents();
 
+    updateComparison();
+
+    console.log("ZERO TRACE Evidence Archive initialized.");
 }
 
 
-// ENSURE REQUIRED DATA EXISTS
+/* ============================================
+   NORMALIZE PLAYER DATA
+============================================ */
 
 function normalizePlayerData() {
+
+    archivePlayer = Storage.ensurePlayerSchema(archivePlayer);
 
     archivePlayer.collectedEvidence =
         archivePlayer.collectedEvidence || [];
@@ -67,17 +110,18 @@ function normalizePlayerData() {
         archivePlayer.investigationNotes || {};
 
     Storage.savePlayer(archivePlayer);
-
 }
 
 
-// GET ALL EVIDENCE
+/* ============================================
+   GET ALL EVIDENCE RECORDS
+============================================ */
 
 function getAllEvidence() {
 
     return CASES.flatMap(caseItem => {
 
-        return caseItem.evidence.map(evidence => ({
+        return (caseItem.evidence || []).map(evidence => ({
 
             ...evidence,
 
@@ -85,7 +129,9 @@ function getAllEvidence() {
 
             caseTitle: caseItem.title,
 
-            caseNumber: caseItem.number
+            caseNumber:
+                caseItem.number ||
+                caseItem.id.replace("case", "")
 
         }));
 
@@ -94,18 +140,83 @@ function getAllEvidence() {
 }
 
 
-// CHECK COLLECTION
+/* ============================================
+   GET COLLECTED EVIDENCE IDS
+============================================ */
 
-function isCollected(evidenceID) {
+function getCollectedEvidenceIDs() {
 
-    return archivePlayer.collectedEvidence.includes(
-        evidenceID
-    );
+    const collectedIDs = new Set();
 
+    // Check the main collectedEvidence array.
+    const mainEvidence = archivePlayer.collectedEvidence || [];
+
+    mainEvidence.forEach(item => {
+
+        if (typeof item === "string") {
+
+            collectedIDs.add(item);
+
+        } else if (item && typeof item === "object") {
+
+            const id = item.id || item.evidenceID;
+
+            if (id) {
+                collectedIDs.add(id);
+            }
+
+        }
+
+    });
+
+    // Also check evidence saved inside caseProgress.
+    const caseProgress = archivePlayer.caseProgress || {};
+
+    Object.values(caseProgress).forEach(progress => {
+
+        if (!progress || !Array.isArray(progress.collectedEvidence)) {
+            return;
+        }
+
+        progress.collectedEvidence.forEach(item => {
+
+            if (typeof item === "string") {
+
+                collectedIDs.add(item);
+
+            } else if (item && typeof item === "object") {
+
+                const id = item.id || item.evidenceID;
+
+                if (id) {
+                    collectedIDs.add(id);
+                }
+
+            }
+
+        });
+
+    });
+
+    return collectedIDs;
 }
 
 
-// STATISTICS
+/* ============================================
+   CHECK IF EVIDENCE IS COLLECTED
+============================================ */
+
+function isCollected(evidenceID) {
+
+    const collectedIDs = getCollectedEvidenceIDs();
+
+    return collectedIDs.has(evidenceID);
+}
+
+
+/* ============================================
+   STATISTICS
+============================================ */
 
 function loadStatistics() {
 
@@ -127,7 +238,9 @@ function loadStatistics() {
 }
 
 
-// RENDER EVIDENCE
+/* ============================================
+   RENDER EVIDENCE
+============================================ */
 
 function renderEvidence() {
 
@@ -143,9 +256,9 @@ function renderEvidence() {
     const visible = allEvidence.filter(item => {
 
         const searchMatch =
-            item.title.toLowerCase().includes(search) ||
-            item.id.toLowerCase().includes(search) ||
-            item.caseTitle.toLowerCase().includes(search);
+            (item.title || "").toLowerCase().includes(search) ||
+            (item.id || "").toLowerCase().includes(search) ||
+            (item.caseTitle || "").toLowerCase().includes(search);
 
         const filterMatch =
             filter === "all" || item.caseID === filter;
@@ -171,7 +284,6 @@ function renderEvidence() {
         container.appendChild(empty);
 
         return;
-
     }
 
     visible.forEach(item => {
@@ -185,9 +297,7 @@ function renderEvidence() {
             : "record-card locked-record";
 
         if (selectedEvidence.includes(item.id)) {
-
             card.classList.add("selected");
-
         }
 
         const number = document.createElement("span");
@@ -195,16 +305,16 @@ function renderEvidence() {
         number.className = "record-number";
 
         number.textContent =
-            `RECORD ${item.id.toUpperCase()}`;
+            `RECORD ${(item.id || "").toUpperCase()}`;
 
         const title = document.createElement("h3");
 
-        title.textContent = item.title;
+        title.textContent = item.title || "Untitled Evidence";
 
         const description = document.createElement("p");
 
         description.textContent = collected
-            ? item.content
+            ? item.content || "No additional information available."
             : "This record has not been recovered yet.";
 
         const status = document.createElement("span");
@@ -223,6 +333,7 @@ function renderEvidence() {
 
         actions.className = "record-actions";
 
+        // INSPECT BUTTON
         const inspectButton = document.createElement("button");
 
         inspectButton.textContent = "INSPECT";
@@ -235,6 +346,7 @@ function renderEvidence() {
 
         });
 
+        // COMPARISON BUTTON
         const compareButton = document.createElement("button");
 
         compareButton.textContent = selectedEvidence.includes(item.id)
@@ -266,9 +378,15 @@ function renderEvidence() {
 }
 
 
-// INSPECT EVIDENCE
+/* ============================================
+   INSPECT EVIDENCE
+============================================ */
 
 function inspectEvidence(item) {
+
+    if (!isCollected(item.id)) {
+        return;
+    }
 
     const container = document.getElementById("evidenceDetails");
 
@@ -291,7 +409,7 @@ function inspectEvidence(item) {
 
     const description = document.createElement("p");
 
-    description.textContent = item.content;
+    description.textContent = item.content || "No information available.";
 
     const meta = document.createElement("div");
 
@@ -307,9 +425,15 @@ function inspectEvidence(item) {
 }
 
 
-// COMPARISON SELECTION
+/* ============================================
+   COMPARISON SELECTION
+============================================ */
 
 function toggleComparison(evidenceID) {
+
+    if (!isCollected(evidenceID)) {
+        return;
+    }
 
     if (selectedEvidence.includes(evidenceID)) {
 
@@ -326,7 +450,6 @@ function toggleComparison(evidenceID) {
             );
 
             return;
-
         }
 
         selectedEvidence.push(evidenceID);
@@ -340,7 +463,9 @@ function toggleComparison(evidenceID) {
 }
 
 
-// UPDATE COMPARISON DISPLAY
+/* ============================================
+   UPDATE COMPARISON DISPLAY
+============================================ */
 
 function updateComparison() {
 
@@ -380,7 +505,9 @@ function updateComparison() {
 }
 
 
-// COMPARE RECORDS
+/* ============================================
+   COMPARE RECORDS
+============================================ */
 
 function compareRecords() {
 
@@ -423,8 +550,11 @@ function compareRecords() {
     const relationship = document.createElement("p");
 
     relationship.textContent =
-        first.content.toLowerCase() === second.content.toLowerCase()
+        (first.content || "").toLowerCase() ===
+        (second.content || "").toLowerCase()
+
             ? "Analysis: Both records contain identical information."
+
             : "Analysis: The records contain different information. Review both records and consider their relationship.";
 
     result.append(
@@ -437,7 +567,9 @@ function compareRecords() {
 }
 
 
-// COMPARISON MESSAGE
+/* ============================================
+   COMPARISON MESSAGE
+============================================ */
 
 function showComparisonMessage(message) {
 
@@ -448,7 +580,9 @@ function showComparisonMessage(message) {
 }
 
 
-// LOAD NOTES
+/* ============================================
+   LOAD NOTES
+============================================ */
 
 function loadSavedNotes() {
 
@@ -461,7 +595,9 @@ function loadSavedNotes() {
 }
 
 
-// SAVE NOTES
+/* ============================================
+   SAVE NOTES
+============================================ */
 
 function saveInvestigationNotes() {
 
@@ -485,7 +621,9 @@ function saveInvestigationNotes() {
 }
 
 
-// EVENT LISTENERS
+/* ============================================
+   EVENT LISTENERS
+============================================ */
 
 function setupArchiveEvents() {
 
@@ -502,3 +640,13 @@ function setupArchiveEvents() {
         .addEventListener("click", saveInvestigationNotes);
 
 }
+
+
+/* ============================================
+   START APPLICATION
+============================================ */
+
+document.addEventListener(
+    "DOMContentLoaded",
+    startEvidenceArchive
+);
