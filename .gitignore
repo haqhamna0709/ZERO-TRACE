@@ -1,7 +1,11 @@
-
-.DS_Store
-Thumbs.db
-.vscode/
-*.log
+# Dependencies
 node_modules/
+
+# Environment variables
 .env
+.env.*
+!.env.example
+
+# Sensitive files
+*.pem
+*.key
