@@ -92,12 +92,15 @@ function initializeGame() {
     $("caseReward").textContent = `${currentCase.xpReward} XP REWARD`;
 
     $("questionText").textContent =
-        currentCase.question?.text || "Analyze the evidence and submit your answer.";
+        currentCase.question?.text ||
+        "Analyze the evidence and submit your answer.";
 
     $("scoreMultiplier").textContent = `${settings.multiplier}x`;
 
     renderBriefing();
+
     injectEvidenceStyles();
+
     renderEvidence();
 
     initializeProgress();
@@ -109,6 +112,9 @@ function initializeGame() {
 
     checkPreviousCompletion();
 
+    // IMPORTANT: Start game BEFORE starting timer
+    gameStarted = true;
+
     initializeTimer();
     initializeHints();
     initializeAnswerForm();
@@ -117,8 +123,6 @@ function initializeGame() {
 
     updateScore();
     updateChallengeStatus();
-
-    gameStarted = true;
 }
 
 
@@ -146,7 +150,7 @@ function renderBriefing() {
 
 
 /* ============================================
-   EVIDENCE SYSTEM - ZERO TRACE DESIGN
+   EVIDENCE DESIGN - ZERO TRACE THEME
 ============================================ */
 
 function injectEvidenceStyles() {
@@ -184,10 +188,7 @@ function injectEvidenceStyles() {
             border: 1px solid #087bc0;
             border-radius: 18px;
 
-            transition:
-                border-color .25s ease,
-                transform .25s ease,
-                box-shadow .25s ease;
+            transition: .3s ease;
         }
 
         #evidenceList .evidence-card:hover {
@@ -209,7 +210,6 @@ function injectEvidenceStyles() {
 
             color: #16bdff;
             font-size: 43px;
-            line-height: 1;
 
             text-shadow:
                 0 0 15px rgba(0, 153, 255, .7);
@@ -233,8 +233,6 @@ function injectEvidenceStyles() {
             font-size: 15px;
             line-height: 1.65;
         }
-
-        /* COLLECT EVIDENCE BUTTON */
 
         #evidenceList .evidence-badge {
             display: inline-flex;
@@ -266,17 +264,12 @@ function injectEvidenceStyles() {
         #evidenceList .evidence-badge:not(:disabled):hover {
             color: #031c25;
             background: #00e6c3;
-
-            box-shadow:
-                0 0 20px rgba(0, 255, 210, .35);
         }
 
         #evidenceList .evidence-badge:disabled {
             cursor: default;
             opacity: 1;
         }
-
-        /* CHECK ICON */
 
         #evidenceList .check-icon {
             display: inline-flex;
@@ -300,8 +293,6 @@ function injectEvidenceStyles() {
             background: rgba(130, 160, 180, .22);
         }
 
-        /* PROGRESS BAR */
-
         #evidenceFill {
             background: linear-gradient(
                 90deg,
@@ -318,10 +309,7 @@ function injectEvidenceStyles() {
         #evidenceProgress {
             color: #32caff;
             font-weight: 800;
-            font-variant-numeric: tabular-nums;
         }
-
-        /* MOBILE RESPONSIVENESS */
 
         @media (max-width: 600px) {
 
@@ -351,12 +339,15 @@ function injectEvidenceStyles() {
                 font-size: 10px;
             }
         }
-
     `;
 
     document.head.appendChild(style);
 }
 
+
+/* ============================================
+   EVIDENCE SYSTEM
+============================================ */
 
 function renderEvidence() {
 
@@ -380,13 +371,11 @@ function renderEvidence() {
             normalizedTitle.includes("record")
         ) {
             icon = "◎";
-
         } else if (
             normalizedTitle.includes("department") ||
             normalizedTitle.includes("report")
         ) {
             icon = "▤";
-
         } else if (
             normalizedTitle.includes("verification") ||
             normalizedTitle.includes("security")
@@ -396,7 +385,6 @@ function renderEvidence() {
 
         const iconElement = document.createElement("div");
         iconElement.className = "evidence-icon";
-        iconElement.setAttribute("aria-hidden", "true");
         iconElement.textContent = icon;
 
         const content = document.createElement("div");
@@ -416,7 +404,6 @@ function renderEvidence() {
 
         const check = document.createElement("span");
         check.className = "check-icon";
-
         check.textContent = alreadyCollected ? "✓" : "+";
 
         const buttonText = document.createElement("span");
@@ -441,10 +428,6 @@ function renderEvidence() {
     });
 }
 
-
-/* ============================================
-   CASE PROGRESS
-============================================ */
 
 function getCaseProgress() {
 
@@ -566,7 +549,6 @@ function checkPreviousCompletion() {
 
         if (isReplay) {
             console.log("Replay mode enabled.");
-
         } else {
             showCompletedCaseMessage();
         }
@@ -582,10 +564,12 @@ function showCompletedCaseMessage() {
 
 
 /* ============================================
-   TIMER SYSTEM
+   TIMER SYSTEM - FIXED
 ============================================ */
 
 function initializeTimer() {
+
+    clearInterval(timerInterval);
 
     timeRemaining = settings.time;
 
@@ -598,6 +582,7 @@ function initializeTimer() {
         if (timeRemaining > 0) {
 
             timeRemaining--;
+
             updateTimerDisplay();
 
         } else {
@@ -742,6 +727,7 @@ function checkAnswer() {
 
         const progress = getCaseProgress();
 
+        // AWARD INVESTIGATION POINTS
         progress.score = (progress.score || 0) + 100;
 
         Storage.savePlayer(player);
@@ -772,14 +758,21 @@ function checkAnswer() {
 
 
 /* ============================================
-   SCORE SYSTEM
+   SCORE SYSTEM - FIXED
 ============================================ */
 
 function updateScore() {
 
     const progress = getCaseProgress();
 
-    $("caseScore").textContent = progress.score || 0;
+    const scoreElement = $("caseScore");
+
+    if (!scoreElement) {
+        console.error("Score display element #caseScore was not found.");
+        return;
+    }
+
+    scoreElement.textContent = progress.score || 0;
 }
 
 
@@ -838,7 +831,6 @@ function completeCase() {
         const nextCase = CASES[currentIndex + 1];
 
         if (nextCase && !player.unlockedCases.includes(nextCase.id)) {
-
             player.unlockedCases.push(nextCase.id);
         }
     }
@@ -939,7 +931,6 @@ function showCompletionScreen(xpEarned, challengeCompleted) {
     }
 
     $("completionScreen").scrollIntoView({
-
         behavior: "smooth",
         block: "center"
     });
