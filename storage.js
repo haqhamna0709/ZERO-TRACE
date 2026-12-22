@@ -104,6 +104,15 @@ const Storage = {
     syncPlayerToMongoDB(player) {
         if (!player || !player.username) return;
 
+        const token = sessionStorage.getItem("ztAuthToken");
+
+        if (!token) {
+            console.warn(
+                "Player progress saved locally. Login token is missing."
+            );
+            return;
+        }
+
         const username = player.username.toLowerCase();
 
         const playerData = {
@@ -134,7 +143,8 @@ const Storage = {
                     {
                         method: "PUT",
                         headers: {
-                            "Content-Type": "application/json"
+                            "Content-Type": "application/json",
+                            "Authorization": `Bearer ${token}`
                         },
                         body: JSON.stringify(playerData)
                     }
@@ -162,9 +172,23 @@ const Storage = {
     async refreshPlayer(username) {
         if (!username) return null;
 
+        const token = sessionStorage.getItem("ztAuthToken");
+
+        if (!token) {
+            throw new Error(
+                "Authentication token is missing. Please login again."
+            );
+        }
+
         try {
             const response = await fetch(
-                `${API_URL}/player/${encodeURIComponent(username.toLowerCase())}`
+                `${API_URL}/player/${encodeURIComponent(username.toLowerCase())}`,
+                {
+                    method: "GET",
+                    headers: {
+                        "Authorization": `Bearer ${token}`
+                    }
+                }
             );
 
             if (!response.ok) {
@@ -274,12 +298,19 @@ const Storage = {
         return player.caseAttempts[caseID];
     },
 
-    // Create login session
-    setSession(username) {
+    // Create login session and store JWT token
+    setSession(username, token = null) {
         sessionStorage.setItem(
             "ztCurrentUser",
             username
         );
+
+        if (token) {
+            sessionStorage.setItem(
+                "ztAuthToken",
+                token
+            );
+        }
     },
 
     // Get current logged-in user
@@ -287,9 +318,15 @@ const Storage = {
         return sessionStorage.getItem("ztCurrentUser");
     },
 
+    // Get authentication token
+    getToken() {
+        return sessionStorage.getItem("ztAuthToken");
+    },
+
     // End session
     logout() {
         sessionStorage.removeItem("ztCurrentUser");
+        sessionStorage.removeItem("ztAuthToken");
     }
 
 };
