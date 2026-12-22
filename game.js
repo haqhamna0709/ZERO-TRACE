@@ -97,6 +97,7 @@ function initializeGame() {
     $("scoreMultiplier").textContent = `${settings.multiplier}x`;
 
     renderBriefing();
+    injectEvidenceStyles();
     renderEvidence();
 
     initializeProgress();
@@ -145,8 +146,217 @@ function renderBriefing() {
 
 
 /* ============================================
-   EVIDENCE SYSTEM
+   EVIDENCE SYSTEM - ZERO TRACE DESIGN
 ============================================ */
+
+function injectEvidenceStyles() {
+
+    if (document.getElementById("zeroTraceEvidenceStyles")) return;
+
+    const style = document.createElement("style");
+
+    style.id = "zeroTraceEvidenceStyles";
+
+    style.textContent = `
+
+        #evidenceList {
+            display: grid;
+            gap: 22px;
+            width: 100%;
+        }
+
+        #evidenceList .evidence-card {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 26px 28px;
+            margin: 0;
+            color: #eaf5ff;
+
+            background: linear-gradient(
+                135deg,
+                #07182d,
+                #061225
+            );
+
+            border: 1px solid #087bc0;
+            border-radius: 18px;
+
+            transition:
+                border-color .25s ease,
+                transform .25s ease,
+                box-shadow .25s ease;
+        }
+
+        #evidenceList .evidence-card:hover {
+            border-color: #00d9ff;
+            transform: translateY(-3px);
+
+            box-shadow:
+                0 0 18px rgba(0, 200, 255, .18);
+        }
+
+        #evidenceList .evidence-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            flex: 0 0 76px;
+            width: 76px;
+            height: 76px;
+
+            color: #16bdff;
+            font-size: 43px;
+            line-height: 1;
+
+            text-shadow:
+                0 0 15px rgba(0, 153, 255, .7);
+        }
+
+        #evidenceList .evidence-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        #evidenceList .evidence-content h4 {
+            margin: 0 0 12px;
+            color: #35caff;
+            font-size: 19px;
+            font-weight: 700;
+        }
+
+        #evidenceList .evidence-content p {
+            margin: 0 0 17px;
+            color: #a9c4e5;
+            font-size: 15px;
+            line-height: 1.65;
+        }
+
+        /* COLLECT EVIDENCE BUTTON */
+
+        #evidenceList .evidence-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 11px;
+
+            min-height: 42px;
+            padding: 8px 17px;
+
+            border: 2px solid #00d9bd;
+            border-radius: 30px;
+
+            color: #00f5d0;
+            background: rgba(0, 230, 195, .08);
+
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: .5px;
+
+            cursor: pointer;
+
+            box-shadow:
+                0 0 14px rgba(0, 255, 210, .12);
+
+            transition: .2s ease;
+        }
+
+        #evidenceList .evidence-badge:not(:disabled):hover {
+            color: #031c25;
+            background: #00e6c3;
+
+            box-shadow:
+                0 0 20px rgba(0, 255, 210, .35);
+        }
+
+        #evidenceList .evidence-badge:disabled {
+            cursor: default;
+            opacity: 1;
+        }
+
+        /* CHECK ICON */
+
+        #evidenceList .check-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+
+            width: 23px;
+            height: 23px;
+
+            border-radius: 50%;
+
+            color: #032b32;
+            background: #00e6c3;
+
+            font-size: 16px;
+            font-weight: 900;
+        }
+
+        #evidenceList .evidence-badge:not(:disabled) .check-icon {
+            color: #b8d1dc;
+            background: rgba(130, 160, 180, .22);
+        }
+
+        /* PROGRESS BAR */
+
+        #evidenceFill {
+            background: linear-gradient(
+                90deg,
+                #00cfff,
+                #00ffd5
+            ) !important;
+
+            box-shadow:
+                0 0 15px rgba(0, 217, 255, .7);
+
+            transition: width .35s ease;
+        }
+
+        #evidenceProgress {
+            color: #32caff;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* MOBILE RESPONSIVENESS */
+
+        @media (max-width: 600px) {
+
+            #evidenceList .evidence-card {
+                gap: 13px;
+                padding: 19px 16px;
+            }
+
+            #evidenceList .evidence-icon {
+                flex-basis: 42px;
+                width: 42px;
+                height: 42px;
+                font-size: 30px;
+            }
+
+            #evidenceList .evidence-content h4 {
+                font-size: 16px;
+            }
+
+            #evidenceList .evidence-content p {
+                font-size: 13px;
+            }
+
+            #evidenceList .evidence-badge {
+                min-height: 36px;
+                padding: 7px 11px;
+                font-size: 10px;
+            }
+        }
+
+    `;
+
+    document.head.appendChild(style);
+}
+
 
 function renderEvidence() {
 
@@ -160,20 +370,62 @@ function renderEvidence() {
         const card = document.createElement("div");
         card.className = "evidence-card";
 
+        const titleText = evidence.title || "Recovered Evidence";
+        const normalizedTitle = titleText.toLowerCase();
+
+        let icon = "▤";
+
+        if (
+            normalizedTitle.includes("identity") ||
+            normalizedTitle.includes("record")
+        ) {
+            icon = "◎";
+
+        } else if (
+            normalizedTitle.includes("department") ||
+            normalizedTitle.includes("report")
+        ) {
+            icon = "▤";
+
+        } else if (
+            normalizedTitle.includes("verification") ||
+            normalizedTitle.includes("security")
+        ) {
+            icon = "⬡";
+        }
+
+        const iconElement = document.createElement("div");
+        iconElement.className = "evidence-icon";
+        iconElement.setAttribute("aria-hidden", "true");
+        iconElement.textContent = icon;
+
+        const content = document.createElement("div");
+        content.className = "evidence-content";
+
         const title = document.createElement("h4");
-        title.textContent = evidence.title || "Recovered Evidence";
+        title.textContent = titleText;
 
         const description = document.createElement("p");
         description.textContent = evidence.content || "";
 
         const button = document.createElement("button");
         button.type = "button";
+        button.className = "evidence-badge";
 
         const alreadyCollected = isEvidenceCollected(evidence.id);
 
-        button.textContent = alreadyCollected
+        const check = document.createElement("span");
+        check.className = "check-icon";
+
+        check.textContent = alreadyCollected ? "✓" : "+";
+
+        const buttonText = document.createElement("span");
+
+        buttonText.textContent = alreadyCollected
             ? "EVIDENCE COLLECTED"
             : "COLLECT EVIDENCE";
+
+        button.append(check, buttonText);
 
         button.disabled = alreadyCollected;
 
@@ -181,11 +433,18 @@ function renderEvidence() {
             collectEvidence(index);
         });
 
-        card.append(title, description, button);
+        content.append(title, description, button);
+
+        card.append(iconElement, content);
+
         container.appendChild(card);
     });
 }
 
+
+/* ============================================
+   CASE PROGRESS
+============================================ */
 
 function getCaseProgress() {
 
@@ -218,6 +477,7 @@ function isEvidenceCollected(evidenceID) {
     const progress = getCaseProgress();
 
     return progress.collectedEvidence.some(item => {
+
         return typeof item === "string"
             ? item === evidenceID
             : item.id === evidenceID;
@@ -248,6 +508,7 @@ function collectEvidence(index) {
     progress.collectedEvidence.push(evidenceRecord);
 
     const alreadyInPlayerEvidence = player.collectedEvidence.some(item => {
+
         return item.id === evidence.id && item.caseID === caseID;
     });
 
@@ -290,6 +551,7 @@ function updateProgress() {
         : 0;
 
     $("evidenceProgress").textContent = `${collected} / ${total}`;
+
     $("evidenceFill").style.width = `${percentage}%`;
 }
 
@@ -304,6 +566,7 @@ function checkPreviousCompletion() {
 
         if (isReplay) {
             console.log("Replay mode enabled.");
+
         } else {
             showCompletedCaseMessage();
         }
@@ -394,20 +657,26 @@ function showHint() {
     const hint = currentCase.question?.hint;
 
     if (!hint) {
-        $("hintBox").textContent = "No hint is available for this investigation.";
+
+        $("hintBox").textContent =
+            "No hint is available for this investigation.";
+
         $("hintBox").classList.remove("hidden");
+
         return;
     }
 
     if (!hintUsed) {
 
         hintUsed = true;
+
         progress.hintsUsed = (progress.hintsUsed || 0) + 1;
 
         Storage.savePlayer(player);
     }
 
     $("hintBox").textContent = hint;
+
     $("hintBox").classList.remove("hidden");
 
     $("hintButton").disabled = true;
@@ -425,6 +694,7 @@ function initializeAnswerForm() {
     $("answerForm").addEventListener("submit", event => {
 
         event.preventDefault();
+
         checkAnswer();
     });
 }
@@ -446,7 +716,10 @@ function checkAnswer() {
     submittedAnswer = input.value.trim();
 
     if (!submittedAnswer) {
-        $("gameMessage").textContent = "Please enter your answer.";
+
+        $("gameMessage").textContent =
+            "Please enter your answer.";
+
         return;
     }
 
@@ -456,8 +729,10 @@ function checkAnswer() {
             .toLowerCase();
 
     if (!correctAnswer) {
+
         $("gameMessage").textContent =
             "The answer configuration for this case is missing.";
+
         return;
     }
 
@@ -551,6 +826,7 @@ function completeCase() {
         xpEarned = currentCase.xpReward || 0;
 
         player.totalXP = (player.totalXP || 0) + xpEarned;
+
         player.xp = player.totalXP;
 
         player.level = Math.floor(player.totalXP / 500) + 1;
@@ -562,6 +838,7 @@ function completeCase() {
         const nextCase = CASES[currentIndex + 1];
 
         if (nextCase && !player.unlockedCases.includes(nextCase.id)) {
+
             player.unlockedCases.push(nextCase.id);
         }
     }
@@ -604,6 +881,7 @@ function completeCase() {
     }
 
     player.activities.unshift({
+
         type: "case_completed",
         caseID: caseID,
         title: currentCase.title,
@@ -645,18 +923,23 @@ function showCompletionScreen(xpEarned, challengeCompleted) {
     $("hintButton").disabled = true;
 
     const currentIndex = CASES.findIndex(item => item.id === caseID);
+
     const nextCase = CASES[currentIndex + 1];
 
     if (
         nextCase &&
         player.unlockedCases.includes(nextCase.id)
     ) {
+
         $("nextCaseButton").classList.remove("hidden");
+
     } else {
+
         $("nextCaseButton").classList.add("hidden");
     }
 
     $("completionScreen").scrollIntoView({
+
         behavior: "smooth",
         block: "center"
     });
@@ -680,12 +963,16 @@ function goToNextCase() {
     const nextCase = CASES[currentIndex + 1];
 
     if (!nextCase) {
+
         window.location.href = "dashboard.html";
+
         return;
     }
 
     if (!player.unlockedCases.includes(nextCase.id)) {
+
         window.location.href = "dashboard.html";
+
         return;
     }
 
@@ -713,6 +1000,7 @@ function initializeRetryButton() {
 function disableAnswerForm() {
 
     $("answerInput").disabled = true;
+
     $("submitAnswer").disabled = true;
 }
 
