@@ -3,6 +3,8 @@ const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+
 require("dotenv").config();
 
 const User = require("./models/User");
@@ -10,15 +12,55 @@ const Player = require("./models/Player");
 
 const app = express();
 
+// =====================================
+// MIDDLEWARE
+// =====================================
+
 app.use(cors());
 app.use(express.json());
 
-// HOME
+// =====================================
+// JWT AUTHENTICATION MIDDLEWARE
+// =====================================
+
+function authenticateToken(req, res, next) {
+    const authHeader = req.headers.authorization;
+    const token = authHeader && authHeader.split(" ")[1];
+
+    if (!token) {
+        return res.status(401).json({
+            message: "Authentication required."
+        });
+    }
+
+    jwt.verify(
+        token,
+        process.env.JWT_SECRET,
+        (error, user) => {
+            if (error) {
+                return res.status(403).json({
+                    message: "Invalid or expired token."
+                });
+            }
+
+            req.user = user;
+            next();
+        }
+    );
+}
+
+// =====================================
+// HOME ROUTE
+// =====================================
+
 app.get("/", (req, res) => {
     res.send("ZERO TRACE Backend is Running!");
 });
 
+// =====================================
 // BACKEND STATUS
+// =====================================
+
 app.get("/api/status", (req, res) => {
     res.json({
         project: "ZERO TRACE",
@@ -26,21 +68,27 @@ app.get("/api/status", (req, res) => {
     });
 });
 
+// =====================================
 // DATABASE STATUS
+// =====================================
+
 app.get("/api/db-status", (req, res) => {
     const connected = mongoose.connection.readyState === 1;
 
     res.json({
         project: "ZERO TRACE",
         database: "MongoDB Atlas",
-        connected,
+        connected: connected,
         status: connected
             ? "Database connected successfully"
             : "Database not connected"
     });
 });
 
-// REGISTER
+// =====================================
+// REGISTER API
+// =====================================
+
 app.post("/api/register", async (req, res) => {
     try {
         const { username, email, password } = req.body;
@@ -61,7 +109,7 @@ app.post("/api/register", async (req, res) => {
 
         if (password.length < 8) {
             return res.status(400).json({
-                message: "Password must be at least 8 characters."
+                message: "Password must contain at least 8 characters."
             });
         }
 
@@ -70,7 +118,9 @@ app.post("/api/register", async (req, res) => {
                 ? email.trim().toLowerCase()
                 : undefined;
 
-        const conditions = [{ username: cleanUsername }];
+        const conditions = [
+            { username: cleanUsername }
+        ];
 
         if (cleanEmail) {
             conditions.push({ email: cleanEmail });
@@ -86,14 +136,17 @@ app.post("/api/register", async (req, res) => {
             });
         }
 
+        // Hash password
         const passwordHash = await bcrypt.hash(password, 12);
 
+        // Create user
         const newUser = await User.create({
             username: cleanUsername,
             email: cleanEmail,
             passwordHash
         });
 
+        // Create player profile
         try {
             await Player.create({
                 username: cleanUsername
@@ -127,7 +180,10 @@ app.post("/api/register", async (req, res) => {
     }
 });
 
-// LOGIN
+// =====================================
+// LOGIN API
+// =====================================
+
 app.post("/api/login", async (req, res) => {
     try {
         const { username, password } = req.body;
@@ -140,6 +196,7 @@ app.post("/api/login", async (req, res) => {
 
         const cleanUsername = username.trim().toLowerCase();
 
+        // Find user
         const user = await User.findOne({
             username: cleanUsername
         });
@@ -150,6 +207,7 @@ app.post("/api/login", async (req, res) => {
             });
         }
 
+        // Verify password
         const passwordMatches = await bcrypt.compare(
             password,
             user.passwordHash
@@ -161,6 +219,7 @@ app.post("/api/login", async (req, res) => {
             });
         }
 
+        // Find player
         const player = await Player.findOne({
             username: cleanUsername
         });
@@ -171,13 +230,31 @@ app.post("/api/login", async (req, res) => {
             });
         }
 
+        // Generate JWT token
+        if (!process.env.JWT_SECRET) {
+            throw new Error("JWT_SECRET is missing from .env");
+        }
+
+        const token = jwt.sign(
+            {
+                username: user.username
+            },
+            process.env.JWT_SECRET,
+            {
+                expiresIn: "2h"
+            }
+        );
+
         return res.status(200).json({
             message: "Login successful!",
+            token: token,
+
             user: {
                 id: user._id,
                 username: user.username,
                 email: user.email
             },
+
             player: player
         });
 
@@ -189,94 +266,140 @@ app.post("/api/login", async (req, res) => {
         });
     }
 });
+
 // =====================================
-// PLAYER PROGRESS APIs
+// GET PLAYER DATA
 // =====================================
 
-// GET PLAYER PROGRESS
-app.get("/api/player/:username", async (req, res) => {
-    try {
-        const username = req.params.username.trim().toLowerCase();
+app.get(
+    "/api/player/:username",
+    authenticateToken,
+    async (req, res) => {
+        try {
+            const username = req.params.username.toLowerCase();
 
-        const player = await Player.findOne({ username });
-
-        if (!player) {
-            return res.status(404).json({
-                message: "Player not found."
-            });
-        }
-
-        res.status(200).json(player);
-
-    } catch (error) {
-        console.error("Get player error:", error.message);
-
-        res.status(500).json({
-            message: "Could not retrieve player progress."
-        });
-    }
-});
-
-
-// UPDATE PLAYER PROGRESS
-app.put("/api/player/:username", async (req, res) => {
-    try {
-        const username = req.params.username.trim().toLowerCase();
-
-        const allowedFields = [
-            "level",
-            "xp",
-            "totalXP",
-            "unlockedCases",
-            "completedCases",
-            "collectedEvidence",
-            "caseProgress",
-            "caseAttempts",
-            "achievements",
-            "activities",
-            "investigationReports"
-        ];
-
-        const updates = {};
-
-        allowedFields.forEach(field => {
-            if (Object.prototype.hasOwnProperty.call(req.body, field)) {
-                updates[field] = req.body[field];
+            if (req.user.username !== username) {
+                return res.status(403).json({
+                    message: "You cannot access another player's data."
+                });
             }
-        });
 
-        const player = await Player.findOneAndUpdate(
-            { username },
-            { $set: updates },
-            { new: true, runValidators: true }
-        );
+            const player = await Player.findOne({
+                username: username
+            });
 
-        if (!player) {
-            return res.status(404).json({
-                message: "Player not found."
+            if (!player) {
+                return res.status(404).json({
+                    message: "Player not found."
+                });
+            }
+
+            return res.status(200).json({
+                player: player
+            });
+
+        } catch (error) {
+            console.error("Get player error:", error.message);
+
+            return res.status(500).json({
+                message: "Could not retrieve player data."
             });
         }
-
-        res.status(200).json({
-            message: "Player progress saved successfully!",
-            player
-        });
-
-    } catch (error) {
-        console.error("Update player error:", error.message);
-
-        res.status(500).json({
-            message: "Could not save player progress."
-        });
     }
-});
+);
+
+// =====================================
+// UPDATE PLAYER DATA
+// =====================================
+
+app.put(
+    "/api/player/:username",
+    authenticateToken,
+    async (req, res) => {
+        try {
+            const username = req.params.username.toLowerCase();
+
+            if (req.user.username !== username) {
+                return res.status(403).json({
+                    message: "You cannot update another player's data."
+                });
+            }
+
+            const allowedFields = [
+                "level",
+                "xp",
+                "totalXP",
+                "unlockedCases",
+                "completedCases",
+                "collectedEvidence",
+                "caseProgress",
+                "caseAttempts",
+                "achievements",
+                "activities",
+                "investigationReports"
+            ];
+
+            const updates = {};
+
+            for (const field of allowedFields) {
+                if (
+                    Object.prototype.hasOwnProperty.call(
+                        req.body,
+                        field
+                    )
+                ) {
+                    updates[field] = req.body[field];
+                }
+            }
+
+            const player = await Player.findOneAndUpdate(
+                { username: username },
+                { $set: updates },
+                {
+                    new: true,
+                    runValidators: true
+                }
+            );
+
+            if (!player) {
+                return res.status(404).json({
+                    message: "Player not found."
+                });
+            }
+
+            return res.status(200).json({
+                message: "Player progress saved successfully!",
+                player: player
+            });
+
+        } catch (error) {
+            console.error("Update player error:", error.message);
+
+            return res.status(500).json({
+                message: "Could not save player progress."
+            });
+        }
+    }
+);
+
+// =====================================
 // START SERVER
+// =====================================
+
 const PORT = process.env.PORT || 3001;
 
 async function startServer() {
     try {
         if (!process.env.MONGO_URI) {
-            throw new Error("MONGO_URI is missing from .env file.");
+            throw new Error(
+                "MONGO_URI is missing from .env file."
+            );
+        }
+
+        if (!process.env.JWT_SECRET) {
+            throw new Error(
+                "JWT_SECRET is missing from .env file."
+            );
         }
 
         await mongoose.connect(process.env.MONGO_URI);
@@ -284,11 +407,17 @@ async function startServer() {
         console.log("MongoDB Connected Successfully!");
 
         app.listen(PORT, () => {
-            console.log(`ZERO TRACE Server running on port ${PORT}`);
+            console.log(
+                `ZERO TRACE Server running on port ${PORT}`
+            );
         });
 
     } catch (error) {
-        console.error("MongoDB connection failed:", error.message);
+        console.error(
+            "Server startup failed:",
+            error.message
+        );
+
         process.exit(1);
     }
 }
