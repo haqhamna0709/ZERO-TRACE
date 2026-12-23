@@ -1,7 +1,7 @@
 
 /* ============================================
    ZERO TRACE - INVESTIGATION ENGINE
-   Phase 11: Final Testing and Bug Fixes
+   PHASE 11: XP, HISTORY AND ACHIEVEMENTS FIX
 ============================================ */
 
 const username = Storage.getSession();
@@ -31,39 +31,80 @@ const difficultySettings = {
     EXPERT: { time: 300, multiplier: 3 }
 };
 
-const settings = difficultySettings[currentCase?.difficulty] ||
+const settings =
+    difficultySettings[currentCase?.difficulty] ||
     difficultySettings.BEGINNER;
 
 const $ = id => document.getElementById(id);
 
 
-/* ============================================
-   INITIALIZE GAME
-============================================ */
+// ============================================
+// ACHIEVEMENT DEFINITIONS
+// ============================================
+
+const achievementDefinitions = [
+    {
+        id: "first_discovery",
+        title: "First Discovery",
+        description: "Collect your first piece of evidence.",
+        icon: "⌖"
+    },
+    {
+        id: "case_solver",
+        title: "Case Solver",
+        description: "Complete your first investigation.",
+        icon: "⟡"
+    },
+    {
+        id: "elite_investigator",
+        title: "Elite Investigator",
+        description: "Reach Level 5.",
+        icon: "⌬"
+    },
+    {
+        id: "master_analyst",
+        title: "Master Analyst",
+        description: "Complete 5 investigations.",
+        icon: "⟁"
+    },
+    {
+        id: "evidence_expert",
+        title: "Evidence Expert",
+        description: "Collect 10 evidence items.",
+        icon: "⦿"
+    }
+];
+
+
+// ============================================
+// INITIALIZE GAME
+// ============================================
 
 async function startGame() {
 
     if (!username) {
-        window.location.href = "index.html";
+        window.location.replace("index.html");
         return;
     }
 
     try {
         player = await Storage.refreshPlayer(username);
     } catch (error) {
-        console.warn("Using locally saved player data:", error);
+        console.warn("Using local player data:", error);
         player = Storage.getPlayer(username);
     }
 
     if (!player) {
         Storage.logout();
-        window.location.href = "index.html";
+        window.location.replace("index.html");
         return;
     }
 
+    player = Storage.ensurePlayerSchema(player);
+
     if (!currentCase) {
         alert("Investigation not found.");
-        window.location.href = "dashboard.html";
+        window.location.replace("dashboard.html");
         return;
     }
 
@@ -72,11 +113,9 @@ async function startGame() {
         !player.completedCases.includes(caseID)
     ) {
         alert("This investigation is currently locked.");
-        window.location.href = "dashboard.html";
+        window.location.replace("dashboard.html");
         return;
     }
-
-    player = Storage.ensurePlayerSchema(player);
 
     initializeGame();
 }
@@ -84,12 +123,17 @@ async function startGame() {
 
 function initializeGame() {
 
-    $("casePlayerName").textContent = player.username || username;
+    $("casePlayerName").textContent = player.username;
     $("caseNumber").textContent = caseID.replace("case", "");
     $("caseTitle").textContent = currentCase.title;
     $("caseDescription").textContent = currentCase.description || "";
     $("caseDifficulty").textContent = currentCase.difficulty;
-    $("caseReward").textContent = `${currentCase.xpReward} XP REWARD`;
+
+    const reward = Number(
+        currentCase.reward ?? currentCase.xpReward ?? 0
+    );
+
+    $("caseReward").textContent = `${reward} XP REWARD`;
 
     $("questionText").textContent =
         currentCase.question?.text ||
@@ -98,21 +142,17 @@ function initializeGame() {
     $("scoreMultiplier").textContent = `${settings.multiplier}x`;
 
     renderBriefing();
-
     injectEvidenceStyles();
-
     renderEvidence();
-
-    initializeProgress();
 
     if (typeof Storage.startCaseAttempt === "function") {
         attemptNumber = Storage.startCaseAttempt(username, caseID);
         player = Storage.getPlayer(username);
     }
 
+    initializeProgress();
     checkPreviousCompletion();
 
-    // IMPORTANT: Start game BEFORE starting timer
     gameStarted = true;
 
     initializeTimer();
@@ -126,9 +166,9 @@ function initializeGame() {
 }
 
 
-/* ============================================
-   INVESTIGATION BRIEFING
-============================================ */
+// ============================================
+// BRIEFING
+// ============================================
 
 function renderBriefing() {
 
@@ -136,33 +176,28 @@ function renderBriefing() {
     container.replaceChildren();
 
     const briefing = currentCase.briefing || [];
-
     const items = Array.isArray(briefing) ? briefing : [briefing];
 
     items.forEach(item => {
-
         const paragraph = document.createElement("p");
         paragraph.textContent = item;
-
         container.appendChild(paragraph);
     });
 }
 
 
-/* ============================================
-   EVIDENCE DESIGN - ZERO TRACE THEME
-============================================ */
+// ============================================
+// EVIDENCE STYLING
+// ============================================
 
 function injectEvidenceStyles() {
 
-    if (document.getElementById("zeroTraceEvidenceStyles")) return;
+    if ($("zeroTraceEvidenceStyles")) return;
 
     const style = document.createElement("style");
-
     style.id = "zeroTraceEvidenceStyles";
 
     style.textContent = `
-
         #evidenceList {
             display: grid;
             gap: 22px;
@@ -176,43 +211,28 @@ function injectEvidenceStyles() {
             width: 100%;
             box-sizing: border-box;
             padding: 26px 28px;
-            margin: 0;
             color: #eaf5ff;
-
-            background: linear-gradient(
-                135deg,
-                #07182d,
-                #061225
-            );
-
+            background: linear-gradient(135deg,#07182d,#061225);
             border: 1px solid #087bc0;
             border-radius: 18px;
-
             transition: .3s ease;
         }
 
         #evidenceList .evidence-card:hover {
             border-color: #00d9ff;
             transform: translateY(-3px);
-
-            box-shadow:
-                0 0 18px rgba(0, 200, 255, .18);
+            box-shadow: 0 0 18px rgba(0,200,255,.18);
         }
 
         #evidenceList .evidence-icon {
             display: flex;
             align-items: center;
             justify-content: center;
-
             flex: 0 0 76px;
             width: 76px;
             height: 76px;
-
             color: #16bdff;
             font-size: 43px;
-
-            text-shadow:
-                0 0 15px rgba(0, 153, 255, .7);
         }
 
         #evidenceList .evidence-content {
@@ -224,7 +244,6 @@ function injectEvidenceStyles() {
             margin: 0 0 12px;
             color: #35caff;
             font-size: 19px;
-            font-weight: 700;
         }
 
         #evidenceList .evidence-content p {
@@ -237,33 +256,15 @@ function injectEvidenceStyles() {
         #evidenceList .evidence-badge {
             display: inline-flex;
             align-items: center;
-            justify-content: center;
             gap: 11px;
-
-            min-height: 42px;
-            padding: 8px 17px;
-
+            padding: 10px 17px;
             border: 2px solid #00d9bd;
             border-radius: 30px;
-
             color: #00f5d0;
-            background: rgba(0, 230, 195, .08);
-
+            background: rgba(0,230,195,.08);
             font-size: 13px;
             font-weight: 800;
-            letter-spacing: .5px;
-
             cursor: pointer;
-
-            box-shadow:
-                0 0 14px rgba(0, 255, 210, .12);
-
-            transition: .2s ease;
-        }
-
-        #evidenceList .evidence-badge:not(:disabled):hover {
-            color: #031c25;
-            background: #00e6c3;
         }
 
         #evidenceList .evidence-badge:disabled {
@@ -275,34 +276,17 @@ function injectEvidenceStyles() {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-
             width: 23px;
             height: 23px;
-
             border-radius: 50%;
-
             color: #032b32;
             background: #00e6c3;
-
-            font-size: 16px;
             font-weight: 900;
         }
 
-        #evidenceList .evidence-badge:not(:disabled) .check-icon {
-            color: #b8d1dc;
-            background: rgba(130, 160, 180, .22);
-        }
-
         #evidenceFill {
-            background: linear-gradient(
-                90deg,
-                #00cfff,
-                #00ffd5
-            ) !important;
-
-            box-shadow:
-                0 0 15px rgba(0, 217, 255, .7);
-
+            background: linear-gradient(90deg,#00cfff,#00ffd5) !important;
+            box-shadow: 0 0 15px rgba(0,217,255,.7);
             transition: width .35s ease;
         }
 
@@ -312,7 +296,6 @@ function injectEvidenceStyles() {
         }
 
         @media (max-width: 600px) {
-
             #evidenceList .evidence-card {
                 gap: 13px;
                 padding: 19px 16px;
@@ -332,12 +315,6 @@ function injectEvidenceStyles() {
             #evidenceList .evidence-content p {
                 font-size: 13px;
             }
-
-            #evidenceList .evidence-badge {
-                min-height: 36px;
-                padding: 7px 11px;
-                font-size: 10px;
-            }
         }
     `;
 
@@ -345,18 +322,63 @@ function injectEvidenceStyles() {
 }
 
 
-/* ============================================
-   EVIDENCE SYSTEM
-============================================ */
+// ============================================
+// CASE PROGRESS
+// ============================================
+
+function getCaseProgress() {
+
+    player = Storage.getPlayer(username);
+
+    if (!player) return null;
+
+    player.caseProgress = player.caseProgress || {};
+
+    if (!player.caseProgress[caseID]) {
+        player.caseProgress[caseID] = {
+            collectedEvidence: [],
+            hintsUsed: 0,
+            attempts: 0,
+            score: 0,
+            completed: false
+        };
+
+        Storage.savePlayer(player);
+    }
+
+    const progress = player.caseProgress[caseID];
+
+    progress.collectedEvidence =
+        progress.collectedEvidence || [];
+
+    return progress;
+}
+
+
+// ============================================
+// EVIDENCE SYSTEM
+// ============================================
+
+function isEvidenceCollected(evidenceID) {
+
+    const progress = getCaseProgress();
+
+    if (!progress) return false;
+
+    return progress.collectedEvidence.some(item =>
+        typeof item === "string"
+            ? item === evidenceID
+            : item?.id === evidenceID
+    );
+}
+
 
 function renderEvidence() {
 
     const container = $("evidenceList");
     container.replaceChildren();
 
-    const evidenceItems = currentCase.evidence || [];
-
-    evidenceItems.forEach((evidence, index) => {
+    (currentCase.evidence || []).forEach((evidence, index) => {
 
         const card = document.createElement("div");
         card.className = "evidence-card";
@@ -371,11 +393,6 @@ function renderEvidence() {
             normalizedTitle.includes("record")
         ) {
             icon = "◎";
-        } else if (
-            normalizedTitle.includes("department") ||
-            normalizedTitle.includes("report")
-        ) {
-            icon = "▤";
         } else if (
             normalizedTitle.includes("verification") ||
             normalizedTitle.includes("security")
@@ -407,13 +424,11 @@ function renderEvidence() {
         check.textContent = alreadyCollected ? "✓" : "+";
 
         const buttonText = document.createElement("span");
-
         buttonText.textContent = alreadyCollected
             ? "EVIDENCE COLLECTED"
             : "COLLECT EVIDENCE";
 
         button.append(check, buttonText);
-
         button.disabled = alreadyCollected;
 
         button.addEventListener("click", () => {
@@ -421,49 +436,8 @@ function renderEvidence() {
         });
 
         content.append(title, description, button);
-
         card.append(iconElement, content);
-
         container.appendChild(card);
-    });
-}
-
-
-function getCaseProgress() {
-
-    player = Storage.getPlayer(username);
-
-    if (!player.caseProgress[caseID]) {
-
-        player.caseProgress[caseID] = {
-            collectedEvidence: [],
-            hintsUsed: 0,
-            attempts: 0,
-            score: 0,
-            completed: false
-        };
-
-        Storage.savePlayer(player);
-    }
-
-    const progress = player.caseProgress[caseID];
-
-    progress.collectedEvidence =
-        progress.collectedEvidence || [];
-
-    return progress;
-}
-
-
-function isEvidenceCollected(evidenceID) {
-
-    const progress = getCaseProgress();
-
-    return progress.collectedEvidence.some(item => {
-
-        return typeof item === "string"
-            ? item === evidenceID
-            : item.id === evidenceID;
     });
 }
 
@@ -476,9 +450,9 @@ function collectEvidence(index) {
 
     if (!evidence || isEvidenceCollected(evidence.id)) return;
 
-    player = Storage.getPlayer(username);
-
     const progress = getCaseProgress();
+
+    if (!progress) return;
 
     const evidenceRecord = {
         id: evidence.id,
@@ -490,14 +464,26 @@ function collectEvidence(index) {
 
     progress.collectedEvidence.push(evidenceRecord);
 
-    const alreadyInPlayerEvidence = player.collectedEvidence.some(item => {
-
-        return item.id === evidence.id && item.caseID === caseID;
-    });
+    const alreadyInPlayerEvidence =
+        player.collectedEvidence.some(item =>
+            typeof item === "string"
+                ? item === evidence.id
+                : item.id === evidence.id && item.caseID === caseID
+        );
 
     if (!alreadyInPlayerEvidence) {
         player.collectedEvidence.push(evidenceRecord);
     }
+
+    player.activities.unshift({
+        type: "evidence_collected",
+        caseID: caseID,
+        title: "Evidence Collected",
+        description: evidence.title,
+        date: new Date().toISOString()
+    });
+
+    unlockEligibleAchievements();
 
     Storage.savePlayer(player);
 
@@ -506,15 +492,15 @@ function collectEvidence(index) {
 }
 
 
-/* ============================================
-   EVIDENCE PROGRESS
-============================================ */
+// ============================================
+// EVIDENCE PROGRESS
+// ============================================
 
 function initializeProgress() {
 
     const progress = getCaseProgress();
 
-    if (progress.completed && !isReplay) {
+    if (progress?.completed && !isReplay) {
         showCompletedCaseMessage();
     }
 
@@ -526,22 +512,25 @@ function updateProgress() {
 
     const progress = getCaseProgress();
 
+    if (!progress) return;
+
     const total = (currentCase.evidence || []).length;
     const collected = progress.collectedEvidence.length;
 
-    const percentage = total > 0
+    const percentage = total
         ? (collected / total) * 100
         : 0;
 
-    $("evidenceProgress").textContent = `${collected} / ${total}`;
+    $("evidenceProgress").textContent =
+        `${collected} / ${total}`;
 
     $("evidenceFill").style.width = `${percentage}%`;
 }
 
 
-/* ============================================
-   PREVIOUS COMPLETION
-============================================ */
+// ============================================
+// PREVIOUS COMPLETION
+// ============================================
 
 function checkPreviousCompletion() {
 
@@ -563,9 +552,9 @@ function showCompletedCaseMessage() {
 }
 
 
-/* ============================================
-   TIMER SYSTEM - FIXED
-============================================ */
+// ============================================
+// TIMER
+// ============================================
 
 function initializeTimer() {
 
@@ -580,13 +569,9 @@ function initializeTimer() {
     timerInterval = setInterval(() => {
 
         if (timeRemaining > 0) {
-
             timeRemaining--;
-
             updateTimerDisplay();
-
         } else {
-
             handleTimeExpired();
         }
 
@@ -623,12 +608,11 @@ function handleTimeExpired() {
 }
 
 
-/* ============================================
-   HINT SYSTEM
-============================================ */
+// ============================================
+// HINT SYSTEM
+// ============================================
 
 function initializeHints() {
-
     $("hintButton").addEventListener("click", showHint);
 }
 
@@ -638,16 +622,13 @@ function showHint() {
     if (!gameStarted || gameCompleted || timeExpired) return;
 
     const progress = getCaseProgress();
-
     const hint = currentCase.question?.hint;
 
     if (!hint) {
-
         $("hintBox").textContent =
             "No hint is available for this investigation.";
 
         $("hintBox").classList.remove("hidden");
-
         return;
     }
 
@@ -661,7 +642,6 @@ function showHint() {
     }
 
     $("hintBox").textContent = hint;
-
     $("hintBox").classList.remove("hidden");
 
     $("hintButton").disabled = true;
@@ -670,16 +650,14 @@ function showHint() {
 }
 
 
-/* ============================================
-   ANSWER SYSTEM
-============================================ */
+// ============================================
+// ANSWER SYSTEM
+// ============================================
 
 function initializeAnswerForm() {
 
     $("answerForm").addEventListener("submit", event => {
-
         event.preventDefault();
-
         checkAnswer();
     });
 }
@@ -692,32 +670,26 @@ function checkAnswer() {
         gameCompleted ||
         timeExpired ||
         answerSubmitted
-    ) {
-        return;
-    }
+    ) return;
 
     const input = $("answerInput");
 
     submittedAnswer = input.value.trim();
 
     if (!submittedAnswer) {
-
-        $("gameMessage").textContent =
-            "Please enter your answer.";
-
+        $("gameMessage").textContent = "Please enter your answer.";
         return;
     }
 
-    const correctAnswer =
-        String(currentCase.question?.answer ?? currentCase.answer ?? "")
-            .trim()
-            .toLowerCase();
+    const correctAnswer = String(
+        currentCase.question?.answer ??
+        currentCase.answer ??
+        ""
+    ).trim().toLowerCase();
 
     if (!correctAnswer) {
-
         $("gameMessage").textContent =
             "The answer configuration for this case is missing.";
-
         return;
     }
 
@@ -727,7 +699,6 @@ function checkAnswer() {
 
         const progress = getCaseProgress();
 
-        // AWARD INVESTIGATION POINTS
         progress.score = (progress.score || 0) + 100;
 
         Storage.savePlayer(player);
@@ -757,32 +728,29 @@ function checkAnswer() {
 }
 
 
-/* ============================================
-   SCORE SYSTEM - FIXED
-============================================ */
+// ============================================
+// SCORE
+// ============================================
 
 function updateScore() {
 
     const progress = getCaseProgress();
-
     const scoreElement = $("caseScore");
 
-    if (!scoreElement) {
-        console.error("Score display element #caseScore was not found.");
-        return;
+    if (scoreElement && progress) {
+        scoreElement.textContent = progress.score || 0;
     }
-
-    scoreElement.textContent = progress.score || 0;
 }
 
 
-/* ============================================
-   SPECIAL CHALLENGE
-============================================ */
+// ============================================
+// SPECIAL CHALLENGE
+// ============================================
 
 function updateChallengeStatus() {
 
-    const challengeCompleted = !hintUsed && wrongAttempts === 0;
+    const challengeCompleted =
+        !hintUsed && wrongAttempts === 0;
 
     $("challengeStatus").textContent =
         challengeCompleted
@@ -791,9 +759,78 @@ function updateChallengeStatus() {
 }
 
 
-/* ============================================
-   COMPLETE INVESTIGATION
-============================================ */
+// ============================================
+// AUTOMATIC ACHIEVEMENTS
+// ============================================
+
+function unlockEligibleAchievements() {
+
+    player.achievements = player.achievements || [];
+
+    const completedCount = player.completedCases.length;
+    const evidenceCount = player.collectedEvidence.length;
+    const level = Number(player.level || 1);
+
+    const checks = [
+        {
+            id: "first_discovery",
+            condition: evidenceCount >= 1
+        },
+        {
+            id: "case_solver",
+            condition: completedCount >= 1
+        },
+        {
+            id: "elite_investigator",
+            condition: level >= 5
+        },
+        {
+            id: "master_analyst",
+            condition: completedCount >= 5
+        },
+        {
+            id: "evidence_expert",
+            condition: evidenceCount >= 10
+        }
+    ];
+
+    checks.forEach(check => {
+
+        const alreadyUnlocked = player.achievements.some(item =>
+            typeof item === "string"
+                ? item === check.id
+                : item?.id === check.id
+        );
+
+        if (!check.condition || alreadyUnlocked) return;
+
+        const definition = achievementDefinitions.find(
+            item => item.id === check.id
+        );
+
+        if (!definition) return;
+
+        player.achievements.push({
+            id: definition.id,
+            title: definition.title,
+            description: definition.description,
+            icon: definition.icon,
+            unlockedAt: new Date().toISOString()
+        });
+
+        player.activities.unshift({
+            type: "achievement_unlocked",
+            title: "Achievement Unlocked",
+            description: definition.title,
+            date: new Date().toISOString()
+        });
+    });
+}
+
+
+// ============================================
+// COMPLETE INVESTIGATION
+// ============================================
 
 function completeCase() {
 
@@ -804,6 +841,10 @@ function completeCase() {
     clearInterval(timerInterval);
 
     player = Storage.getPlayer(username);
+
+    if (!player) return;
+
+    player = Storage.ensurePlayerSchema(player);
 
     const progress = getCaseProgress();
 
@@ -816,87 +857,105 @@ function completeCase() {
 
     if (firstCompletion) {
 
-        xpEarned = currentCase.xpReward || 0;
+        // IMPORTANT: case definitions use "reward".
+        xpEarned = Number(
+            currentCase.reward ?? currentCase.xpReward ?? 0
+        );
 
-        player.totalXP = (player.totalXP || 0) + xpEarned;
+        player.totalXP =
+            Number(player.totalXP || player.xp || 0) + xpEarned;
 
         player.xp = player.totalXP;
 
-        player.level = Math.floor(player.totalXP / 500) + 1;
+        player.level =
+            Math.floor(player.totalXP / 500) + 1;
 
         player.completedCases.push(caseID);
 
-        const currentIndex = CASES.findIndex(item => item.id === caseID);
+        const currentIndex = CASES.findIndex(
+            item => item.id === caseID
+        );
 
         const nextCase = CASES[currentIndex + 1];
 
-        if (nextCase && !player.unlockedCases.includes(nextCase.id)) {
+        if (
+            nextCase &&
+            !player.unlockedCases.includes(nextCase.id)
+        ) {
             player.unlockedCases.push(nextCase.id);
         }
     }
 
-    const challengeCompleted = !hintUsed && wrongAttempts === 0;
+    const challengeCompleted =
+        !hintUsed && wrongAttempts === 0;
 
-    if (typeof Storage.addInvestigationReport === "function") {
+    // SAVE REPORT DIRECTLY TO THE SAME PLAYER OBJECT.
+    // This prevents the report from being overwritten.
 
-        Storage.addInvestigationReport(username, {
+    const report = {
+        reportId:
+            "report_" +
+            Date.now() +
+            "_" +
+            Math.random().toString(36).slice(2, 8),
 
-            caseID: caseID,
-            caseTitle: currentCase.title,
-            caseNumber: caseID.replace("case", ""),
-            difficulty: currentCase.difficulty,
+        caseID: caseID,
+        caseTitle: currentCase.title,
+        caseNumber: caseID.replace("case", ""),
+        difficulty: currentCase.difficulty,
 
-            completedAt: new Date().toISOString(),
+        completedAt: new Date().toISOString(),
 
-            score: progress.score || 0,
-            xpEarned: xpEarned,
+        score: Number(progress.score || 0),
+        xpEarned: xpEarned,
 
-            collectedEvidence: progress.collectedEvidence,
+        collectedEvidence: [...progress.collectedEvidence],
 
-            submittedAnswer: submittedAnswer,
+        submittedAnswer: submittedAnswer,
 
-            hintsUsed: progress.hintsUsed || 0,
-            wrongAttempts: wrongAttempts,
+        hintsUsed: Number(progress.hintsUsed || 0),
+        wrongAttempts: wrongAttempts,
 
-            timeTakenSeconds: settings.time - timeRemaining,
+        timeTakenSeconds: settings.time - timeRemaining,
 
-            challengeCompleted: challengeCompleted,
+        challengeCompleted: challengeCompleted,
 
-            attemptNumber: attemptNumber,
+        attemptNumber: attemptNumber,
 
-            isReplay: isReplay || !firstCompletion
-        });
-    }
+        isReplay: !firstCompletion
+    };
 
-    if (typeof player.activities === "undefined") {
-        player.activities = [];
-    }
+    player.investigationReports.push(report);
 
     player.activities.unshift({
-
         type: "case_completed",
         caseID: caseID,
         title: currentCase.title,
+        description: `Investigation completed. ${xpEarned} XP earned.`,
         date: new Date().toISOString(),
         xpEarned: xpEarned
     });
 
+    // Check all achievements after updating progress.
+    unlockEligibleAchievements();
+
+    // Save everything together.
     Storage.savePlayer(player);
 
     showCompletionScreen(xpEarned, challengeCompleted);
 }
 
 
-/* ============================================
-   COMPLETION SCREEN
-============================================ */
+// ============================================
+// COMPLETION SCREEN
+// ============================================
 
 function showCompletionScreen(xpEarned, challengeCompleted) {
 
     $("completionMessage").textContent =
-        isReplay
-            ? "Investigation replay completed successfully."
-            : "You have successfully analyzed the evidence and solved this investigation.";
+        xpEarned > 0
+            ? "You have successfully analyzed the evidence and solved this investigation."
+            : "Investigation replay completed successfully. No additional XP was awarded.";
 
     $("earnedXP").textContent = `+${xpEarned} XP`;
 
@@ -914,7 +973,9 @@ function showCompletionScreen(xpEarned, challengeCompleted) {
 
     $("hintButton").disabled = true;
 
-    const currentIndex = CASES.findIndex(item => item.id === caseID);
+    const currentIndex = CASES.findIndex(
+        item => item.id === caseID
+    );
 
     const nextCase = CASES[currentIndex + 1];
 
@@ -922,11 +983,8 @@ function showCompletionScreen(xpEarned, challengeCompleted) {
         nextCase &&
         player.unlockedCases.includes(nextCase.id)
     ) {
-
         $("nextCaseButton").classList.remove("hidden");
-
     } else {
-
         $("nextCaseButton").classList.add("hidden");
     }
 
@@ -937,33 +995,28 @@ function showCompletionScreen(xpEarned, challengeCompleted) {
 }
 
 
-/* ============================================
-   NEXT CASE
-============================================ */
+// ============================================
+// NEXT CASE
+// ============================================
 
 function initializeNextCaseButton() {
-
     $("nextCaseButton").addEventListener("click", goToNextCase);
 }
 
 
 function goToNextCase() {
 
-    const currentIndex = CASES.findIndex(item => item.id === caseID);
+    const currentIndex = CASES.findIndex(
+        item => item.id === caseID
+    );
 
     const nextCase = CASES[currentIndex + 1];
 
-    if (!nextCase) {
-
+    if (
+        !nextCase ||
+        !player.unlockedCases.includes(nextCase.id)
+    ) {
         window.location.href = "dashboard.html";
-
-        return;
-    }
-
-    if (!player.unlockedCases.includes(nextCase.id)) {
-
-        window.location.href = "dashboard.html";
-
         return;
     }
 
@@ -971,33 +1024,31 @@ function goToNextCase() {
 }
 
 
-/* ============================================
-   RESTART INVESTIGATION
-============================================ */
+// ============================================
+// RESTART INVESTIGATION
+// ============================================
 
 function initializeRetryButton() {
 
     $("retryButton").addEventListener("click", () => {
-
         window.location.href = `case.html?case=${caseID}&replay=1`;
     });
 }
 
 
-/* ============================================
-   DISABLE ANSWER FORM
-============================================ */
+// ============================================
+// DISABLE ANSWER FORM
+// ============================================
 
 function disableAnswerForm() {
 
     $("answerInput").disabled = true;
-
     $("submitAnswer").disabled = true;
 }
 
 
-/* ============================================
-   START APPLICATION
-============================================ */
+// ============================================
+// START APPLICATION
+// ============================================
 
 document.addEventListener("DOMContentLoaded", startGame);
