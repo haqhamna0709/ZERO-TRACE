@@ -1,28 +1,13 @@
 
-/* ZERO TRACE - ACHIEVEMENTS ENGINE */
+/* =====================================
+   ZERO TRACE - ACHIEVEMENTS ENGINE
+===================================== */
 
 const currentUser = Storage.getSession();
 
-let player = currentUser
-    ? Storage.getPlayer(currentUser)
-    : null;
-
-if (!player) {
-
-    Storage.logout();
-    window.location.replace("index.html");
-
-} else {
-
-    renderAchievementCenter();
-
-}
-
-
-// ACHIEVEMENT DEFINITIONS
+let player = null;
 
 const achievementDefinitions = [
-
     {
         id: "first_discovery",
         title: "First Discovery",
@@ -31,7 +16,6 @@ const achievementDefinitions = [
         target: 1,
         type: "evidence"
     },
-
     {
         id: "case_solver",
         title: "Case Solver",
@@ -40,7 +24,6 @@ const achievementDefinitions = [
         target: 1,
         type: "cases"
     },
-
     {
         id: "elite_investigator",
         title: "Elite Investigator",
@@ -49,7 +32,6 @@ const achievementDefinitions = [
         target: 5,
         type: "level"
     },
-
     {
         id: "master_analyst",
         title: "Master Analyst",
@@ -58,7 +40,6 @@ const achievementDefinitions = [
         target: 5,
         type: "cases"
     },
-
     {
         id: "evidence_expert",
         title: "Evidence Expert",
@@ -67,11 +48,47 @@ const achievementDefinitions = [
         target: 10,
         type: "evidence"
     }
-
 ];
 
 
-// GET PLAYER PROGRESS
+// =====================================
+// START ACHIEVEMENT PAGE
+// =====================================
+
+async function startAchievements() {
+
+    if (!currentUser) {
+        Storage.logout();
+        window.location.replace("index.html");
+        return;
+    }
+
+    try {
+        player = await Storage.refreshPlayer(currentUser);
+    } catch (error) {
+        console.warn("Using local player data:", error);
+        player = Storage.getPlayer(currentUser);
+    }
+
+    if (!player) {
+        Storage.logout();
+        window.location.replace("index.html");
+        return;
+    }
+
+    player = Storage.ensurePlayerSchema(player);
+
+    checkAchievements();
+
+    Storage.savePlayer(player);
+
+    renderAchievementCenter();
+}
+
+
+// =====================================
+// CHECK ACHIEVEMENT PROGRESS
+// =====================================
 
 function getProgress(type) {
 
@@ -91,13 +108,9 @@ function getProgress(type) {
 }
 
 
-// CHECK UNLOCK STATUS
-
 function isUnlocked(id) {
 
-    const achievements = player.achievements || [];
-
-    return achievements.some(item =>
+    return (player.achievements || []).some(item =>
         typeof item === "string"
             ? item === id
             : item?.id === id
@@ -105,43 +118,73 @@ function isUnlocked(id) {
 }
 
 
+function checkAchievements() {
+
+    player.achievements = player.achievements || [];
+
+    achievementDefinitions.forEach(achievement => {
+
+        if (isUnlocked(achievement.id)) return;
+
+        const progress = getProgress(achievement.type);
+
+        if (progress < achievement.target) return;
+
+        player.achievements.push({
+            id: achievement.id,
+            title: achievement.title,
+            description: achievement.description,
+            icon: achievement.icon,
+            unlockedAt: new Date().toISOString()
+        });
+
+        player.activities.unshift({
+            type: "achievement_unlocked",
+            title: "Achievement Unlocked",
+            description: achievement.title,
+            date: new Date().toISOString()
+        });
+    });
+}
+
+
+// =====================================
 // RENDER ACHIEVEMENTS
+// =====================================
 
 function renderAchievementCenter() {
 
-    player = Storage.getPlayer(currentUser);
-
-    if (!player) return;
-
     const grid = document.getElementById("achievementGrid");
+
+    if (!grid) return;
 
     grid.replaceChildren();
 
     const savedAchievements = player.achievements || [];
 
-    const unlockedDefinitions =
-        achievementDefinitions.filter(item => isUnlocked(item.id));
-
     const customAchievements = savedAchievements.filter(item =>
         typeof item === "object" &&
         item.id &&
-        !achievementDefinitions.some(definition => definition.id === item.id)
+        !achievementDefinitions.some(
+            definition => definition.id === item.id
+        )
     );
 
-    const totalUnlocked =
-        unlockedDefinitions.length + customAchievements.length;
+    const unlockedCount =
+        achievementDefinitions.filter(item => isUnlocked(item.id)).length +
+        customAchievements.length;
 
     const totalAvailable =
         achievementDefinitions.length + customAchievements.length;
 
     document.getElementById("unlockedCount").textContent =
-        totalUnlocked;
+        unlockedCount;
 
     document.getElementById("totalCount").textContent =
         totalAvailable;
 
     const rate = totalAvailable
-        ? Math.round((totalUnlocked / totalAvailable) * 100)
+        ? Math.round((unlockedCount / totalAvailable) * 100)
         : 0;
 
     document.getElementById("completionRate").textContent =
@@ -169,25 +212,19 @@ function renderAchievementCenter() {
             : "badge-card locked";
 
         const symbol = document.createElement("div");
-
         symbol.className = "badge-symbol";
-
         symbol.textContent = achievement.icon;
 
         const details = document.createElement("div");
-
         details.className = "badge-details";
 
         const title = document.createElement("h3");
-
         title.textContent = achievement.title;
 
         const description = document.createElement("p");
-
         description.textContent = achievement.description;
 
         const status = document.createElement("span");
-
         status.className = "badge-status";
 
         status.textContent = unlocked
@@ -199,66 +236,55 @@ function renderAchievementCenter() {
         if (!unlocked) {
 
             const progressBar = document.createElement("div");
-
             progressBar.className = "badge-progress";
 
             const fill = document.createElement("div");
-
             fill.className = "badge-progress-fill";
-
             fill.style.width = `${percentage}%`;
 
             progressBar.appendChild(fill);
-
             details.appendChild(progressBar);
-
         }
 
         card.append(symbol, details);
-
         grid.appendChild(card);
-
     });
 
 
-    // CASE-SPECIFIC ACHIEVEMENTS
+    // CUSTOM ACHIEVEMENTS
 
     customAchievements.forEach(achievement => {
 
         const card = document.createElement("article");
-
         card.className = "badge-card unlocked";
 
         const symbol = document.createElement("div");
-
         symbol.className = "badge-symbol";
-
         symbol.textContent = achievement.icon || "✧";
 
         const details = document.createElement("div");
-
         details.className = "badge-details";
 
         const title = document.createElement("h3");
-
-        title.textContent = achievement.title;
+        title.textContent = achievement.title || achievement.id;
 
         const description = document.createElement("p");
-
-        description.textContent = achievement.description;
+        description.textContent = achievement.description || "";
 
         const status = document.createElement("span");
-
         status.className = "badge-status";
-
         status.textContent = "✓ UNLOCKED";
 
         details.append(title, description, status);
-
         card.append(symbol, details);
 
         grid.appendChild(card);
-
     });
-
 }
+
+
+// =====================================
+// START
+// =====================================
+
+startAchievements();
