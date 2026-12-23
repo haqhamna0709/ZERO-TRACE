@@ -1,52 +1,58 @@
 
 /* =====================================
-   ZERO TRACE - HISTORY PAGE
-   PHASE 08
+   ZERO TRACE - INVESTIGATION HISTORY
 ===================================== */
 
-// Check logged-in investigator
 const username = Storage.getSession();
 
-if (!username) {
-    window.location.href = "index.html";
+let player = null;
+let reports = [];
+let selectedReport = null;
+
+
+// =====================================
+// START HISTORY
+// =====================================
+
+async function startHistory() {
+
+    if (!username) {
+        Storage.logout();
+        window.location.replace("index.html");
+        return;
+    }
+
+    try {
+        player = await Storage.refreshPlayer(username);
+    } catch (error) {
+        console.warn("Using local player data:", error);
+        player = Storage.getPlayer(username);
+    }
+
+    if (!player) {
+        Storage.logout();
+        window.location.replace("index.html");
+        return;
+    }
+
+    player = Storage.ensurePlayerSchema(player);
+
+    reports = player.investigationReports || [];
+
+    loadHistory();
+    loadAnalytics();
 }
 
-// Get player and reports
-const player = Storage.getPlayer(username);
 
-const reports = player
-    ? player.investigationReports || []
-    : [];
+// =====================================
+// ELEMENT HELPER
+// =====================================
 
-// HTML elements
-const historyReports =
-    document.getElementById("historyReports");
+function $(id) {
+    return document.getElementById(id);
+}
 
-const emptyHistory =
-    document.getElementById("emptyHistory");
 
-const totalReports =
-    document.getElementById("totalReports");
-
-const totalAttempts =
-    document.getElementById("totalAttempts");
-
-const totalHistoryXP =
-    document.getElementById("totalHistoryXP");
-
-const reportCount =
-    document.getElementById("reportCount");
-
-const reportModal =
-    document.getElementById("reportModal");
-
-const modalCaseTitle =
-    document.getElementById("modalCaseTitle");
-
-const modalReportDetails =
-    document.getElementById("modalReportDetails");
-// Currently selected report
-let selectedReport = null;
 // =====================================
 // FORMAT DATE
 // =====================================
@@ -66,7 +72,6 @@ function formatDate(dateValue) {
         month: "short",
         year: "numeric"
     });
-
 }
 
 
@@ -77,7 +82,6 @@ function formatDate(dateValue) {
 function createReportCard(report) {
 
     const card = document.createElement("div");
-
     card.className = "history-report-card";
 
     const top = document.createElement("div");
@@ -85,8 +89,7 @@ function createReportCard(report) {
 
     const number = document.createElement("span");
     number.className = "report-case-number";
-    number.textContent =
-        "CASE " + (report.caseNumber || "---");
+    number.textContent = "CASE " + (report.caseNumber || "---");
 
     const difficulty = document.createElement("span");
     difficulty.className = "report-difficulty";
@@ -119,7 +122,6 @@ function createReportCard(report) {
 
         item.append(heading, content);
         info.appendChild(item);
-
     });
 
     const bottom = document.createElement("div");
@@ -142,7 +144,6 @@ function createReportCard(report) {
     card.append(top, title, info, bottom);
 
     return card;
-
 }
 
 
@@ -152,16 +153,20 @@ function createReportCard(report) {
 
 function loadHistory() {
 
-    historyReports.innerHTML = "";
+    const historyReports = $("historyReports");
+    const emptyHistory = $("emptyHistory");
 
-    // Sort newest reports first
+    if (!historyReports) return;
+
+    historyReports.replaceChildren();
+
     const sortedReports = [...reports].sort(
         (a, b) =>
             new Date(b.completedAt || 0) -
             new Date(a.completedAt || 0)
     );
 
-    const xp = reports.reduce(
+    const totalXP = reports.reduce(
         (total, report) =>
             total + (Number(report.xpEarned) || 0),
         0
@@ -174,33 +179,27 @@ function loadHistory() {
         0
     );
 
-    totalReports.textContent = reports.length;
-
-    totalAttempts.textContent = attempts;
-
-    totalHistoryXP.textContent = xp;
-
-    reportCount.textContent =
-        reports.length + " RECORDS";
+    $("totalReports").textContent = reports.length;
+    $("totalAttempts").textContent = attempts;
+    $("totalHistoryXP").textContent = totalXP;
+    $("reportCount").textContent = reports.length + " RECORDS";
 
     if (sortedReports.length === 0) {
 
-        emptyHistory.style.display = "block";
+        if (emptyHistory) {
+            emptyHistory.style.display = "block";
+        }
 
         return;
-
     }
 
-    emptyHistory.style.display = "none";
+    if (emptyHistory) {
+        emptyHistory.style.display = "none";
+    }
 
     sortedReports.forEach(report => {
-
-        historyReports.appendChild(
-            createReportCard(report)
-        );
-
+        historyReports.appendChild(createReportCard(report));
     });
-
 }
 
 
@@ -209,12 +208,14 @@ function loadHistory() {
 // =====================================
 
 function showReportDetails(report) {
+
     selectedReport = report;
 
-    modalCaseTitle.textContent =
+    $("modalCaseTitle").textContent =
         report.caseTitle || "Case Report";
 
-    modalReportDetails.innerHTML = "";
+    const detailsContainer = $("modalReportDetails");
+    detailsContainer.replaceChildren();
 
     const fields = [
         ["Case Number", report.caseNumber || "N/A"],
@@ -234,7 +235,6 @@ function showReportDetails(report) {
     fields.forEach(([label, value]) => {
 
         const item = document.createElement("div");
-
         item.className = "modal-detail";
 
         const heading = document.createElement("span");
@@ -244,14 +244,10 @@ function showReportDetails(report) {
         content.textContent = value;
 
         item.append(heading, content);
-
-        modalReportDetails.appendChild(item);
-
+        detailsContainer.appendChild(item);
     });
 
-    // Display collected evidence
     const evidenceSection = document.createElement("div");
-
     evidenceSection.className = "modal-detail";
 
     const evidenceHeading = document.createElement("span");
@@ -262,7 +258,7 @@ function showReportDetails(report) {
 
     const evidence = report.collectedEvidence || [];
 
-    if (evidence.length === 0) {
+    if (!evidence.length) {
 
         evidenceList.textContent = "No evidence recorded.";
 
@@ -279,17 +275,13 @@ function showReportDetails(report) {
                     : item.title || item.id || "Evidence");
 
             evidenceList.appendChild(evidenceItem);
-
         });
-
     }
 
     evidenceSection.append(evidenceHeading, evidenceList);
+    detailsContainer.appendChild(evidenceSection);
 
-    modalReportDetails.appendChild(evidenceSection);
-
-    reportModal.classList.add("show");
-
+    $("reportModal").classList.add("show");
 }
 
 
@@ -297,62 +289,30 @@ function showReportDetails(report) {
 // CLOSE REPORT MODAL
 // =====================================
 
-document
-    .getElementById("closeReportModal")
-    .addEventListener("click", () => {
+$("closeReportModal").addEventListener("click", () => {
+    $("reportModal").classList.remove("show");
+});
 
-        reportModal.classList.remove("show");
+$("reportModal").addEventListener("click", event => {
 
-    });
-
-reportModal.addEventListener("click", event => {
-
-    if (event.target === reportModal) {
-
-        reportModal.classList.remove("show");
-
+    if (event.target === $("reportModal")) {
+        $("reportModal").classList.remove("show");
     }
-
 });
 
 
 // =====================================
-// LOGOUT
-// =====================================
-
-document
-    .getElementById("logoutBtn")
-    .addEventListener("click", () => {
-
-        Storage.logout();
-
-        window.location.href = "index.html";
-
-    });
-
-
-// =====================================
-// INITIALIZE HISTORY PAGE
-// =====================================
-
-// =====================================
-// INVESTIGATION ANALYTICS
+// ANALYTICS
 // =====================================
 
 function loadAnalytics() {
 
-    const averageScoreElement =
-        document.getElementById("averageScore");
-
-    const completedCountElement =
-        document.getElementById("completedCount");
-
-    const mostInvestigatedElement =
-        document.getElementById("mostInvestigated");
+    const averageScoreElement = $("averageScore");
+    const completedCountElement = $("completedCount");
+    const mostInvestigatedElement = $("mostInvestigated");
 
     if (!averageScoreElement) return;
 
-    // Calculate average score
     const totalScore = reports.reduce(
         (total, report) =>
             total + (Number(report.score) || 0),
@@ -365,21 +325,17 @@ function loadAnalytics() {
 
     averageScoreElement.textContent = averageScore;
 
-    // Completed cases
     completedCountElement.textContent =
-        player.completedCases.length;
+        (player.completedCases || []).length;
 
-    // Find most investigated case
     const caseCounts = {};
 
     reports.forEach(report => {
 
-        const caseName =
-            report.caseTitle || "Unknown Case";
+        const caseName = report.caseTitle || "Unknown Case";
 
         caseCounts[caseName] =
             (caseCounts[caseName] || 0) + 1;
-
     });
 
     const mostInvestigated = Object.entries(caseCounts)
@@ -388,19 +344,17 @@ function loadAnalytics() {
     mostInvestigatedElement.textContent =
         mostInvestigated ? mostInvestigated[0] : "---";
 
-    // Draw performance chart
     drawScoreChart();
-
 }
 
 
 // =====================================
-// DRAW SCORE CHART
+// PERFORMANCE CHART
 // =====================================
 
 function drawScoreChart() {
 
-    const canvas = document.getElementById("scoreChart");
+    const canvas = $("scoreChart");
 
     if (!canvas) return;
 
@@ -416,7 +370,13 @@ function drawScoreChart() {
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-    const scores = reports.slice(-8);
+    const scores = [...reports]
+        .sort(
+            (a, b) =>
+                new Date(a.completedAt || 0) -
+                new Date(b.completedAt || 0)
+        )
+        .slice(-8);
 
     ctx.clearRect(0, 0, width, height);
 
@@ -440,7 +400,6 @@ function drawScoreChart() {
 
     const scale = Math.ceil(maximum / 100) * 100;
 
-    // Horizontal grid lines
     ctx.font = "11px Arial";
     ctx.textAlign = "right";
 
@@ -460,14 +419,18 @@ function drawScoreChart() {
         ctx.stroke();
 
         ctx.fillStyle = "#8294AA";
-        ctx.fillText(Math.round(value), padding.left - 10, y + 4);
-
+        ctx.fillText(
+            Math.round(value),
+            padding.left - 10,
+            y + 4
+        );
     }
 
-    if (scores.length === 0) {
+    if (!scores.length) {
 
         ctx.fillStyle = "#8294AA";
         ctx.textAlign = "center";
+
         ctx.fillText(
             "Complete an investigation to see your performance.",
             width / 2,
@@ -475,7 +438,6 @@ function drawScoreChart() {
         );
 
         return;
-
     }
 
     const points = scores.map((report, index) => {
@@ -493,10 +455,8 @@ function drawScoreChart() {
             (score / scale) * chartHeight;
 
         return { x, y, score, index };
-
     });
 
-    // Draw line
     ctx.beginPath();
 
     points.forEach((point, index) => {
@@ -506,14 +466,12 @@ function drawScoreChart() {
         } else {
             ctx.lineTo(point.x, point.y);
         }
-
     });
 
     ctx.strokeStyle = "#36D9FF";
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Draw points and labels
     points.forEach(point => {
 
         ctx.beginPath();
@@ -524,6 +482,7 @@ function drawScoreChart() {
 
         ctx.fillStyle = "#EAF5FF";
         ctx.textAlign = "center";
+
         ctx.fillText(
             point.score,
             point.x,
@@ -537,29 +496,18 @@ function drawScoreChart() {
             point.x,
             height - 15
         );
-
     });
-
 }
 
-if (player) {
 
-    loadHistory();
-
-    loadAnalytics();
-
-} else {
-
-    window.location.href = "index.html";
-
-}
 // =====================================
-// PHASE 08 - EXPORT INVESTIGATION PDF
+// EXPORT INVESTIGATION PDF
 // =====================================
 
-document
-    .getElementById("exportReportBtn")
-    .addEventListener("click", exportInvestigationPDF);
+$("exportReportBtn").addEventListener(
+    "click",
+    exportInvestigationPDF
+);
 
 
 function exportInvestigationPDF() {
@@ -575,7 +523,6 @@ function exportInvestigationPDF() {
     }
 
     const { jsPDF } = window.jspdf;
-
     const doc = new jsPDF();
 
     const report = selectedReport;
@@ -585,7 +532,6 @@ function exportInvestigationPDF() {
 
     let y = 20;
 
-    // Add text with automatic page management
     function addText(label, value) {
 
         const content = doc.splitTextToSize(
@@ -593,29 +539,25 @@ function exportInvestigationPDF() {
             pageWidth - 40
         );
 
-        if (y + (content.length * 7) + 12 > pageHeight - 20) {
+        if (y + content.length * 7 + 12 > pageHeight - 20) {
             doc.addPage();
             y = 20;
         }
 
         doc.setFont("helvetica", "bold");
         doc.setFontSize(10);
-
         doc.text(label, 20, y);
 
         y += 7;
 
         doc.setFont("helvetica", "normal");
-
         doc.text(content, 20, y);
 
-        y += (content.length * 6) + 8;
+        y += content.length * 6 + 8;
     }
 
-    // Header
     doc.setFont("helvetica", "bold");
     doc.setFontSize(22);
-
     doc.text("ZERO TRACE", 20, y);
 
     y += 10;
@@ -636,15 +578,10 @@ function exportInvestigationPDF() {
 
     y += 15;
 
-    // Investigator information
     addText("INVESTIGATOR", username);
-
-    // Case information
     addText("CASE NUMBER", report.caseNumber);
     addText("CASE TITLE", report.caseTitle);
     addText("DIFFICULTY", report.difficulty);
-
-    // Investigation results
     addText("SCORE", report.score);
     addText("XP EARNED", report.xpEarned);
     addText("ATTEMPT NUMBER", report.attemptNumber);
@@ -654,7 +591,6 @@ function exportInvestigationPDF() {
         report.isReplay ? "Replay" : "First Completion"
     );
 
-    // Answer and performance
     addText("SUBMITTED ANSWER", report.submittedAnswer);
     addText("HINTS USED", report.hintsUsed);
     addText("WRONG ATTEMPTS", report.wrongAttempts);
@@ -669,17 +605,13 @@ function exportInvestigationPDF() {
         report.challengeCompleted ? "Completed" : "Not completed"
     );
 
-    addText(
-        "COMPLETED ON",
-        formatDate(report.completedAt)
-    );
+    addText("COMPLETED ON", formatDate(report.completedAt));
 
-    // Evidence section
     addText("COLLECTED EVIDENCE", "");
 
     const evidence = report.collectedEvidence || [];
 
-    if (evidence.length === 0) {
+    if (!evidence.length) {
 
         addText("Evidence", "No evidence recorded.");
 
@@ -687,21 +619,15 @@ function exportInvestigationPDF() {
 
         evidence.forEach((item, index) => {
 
-            const evidenceName =
+            const name =
                 typeof item === "string"
                     ? item
                     : item.title || item.id || "Evidence";
 
-            addText(
-                "Evidence " + (index + 1),
-                evidenceName
-            );
-
+            addText("Evidence " + (index + 1), name);
         });
-
     }
 
-    // Footer
     if (y + 20 > pageHeight - 10) {
         doc.addPage();
         y = 20;
@@ -719,7 +645,6 @@ function exportInvestigationPDF() {
         { align: "center" }
     );
 
-    // Save PDF
     const fileName =
         "ZERO_TRACE_CASE_" +
         (report.caseNumber || "REPORT") +
@@ -728,5 +653,21 @@ function exportInvestigationPDF() {
         ".pdf";
 
     doc.save(fileName);
-
 }
+
+
+// =====================================
+// LOGOUT
+// =====================================
+
+$("logoutBtn").addEventListener("click", () => {
+    Storage.logout();
+    window.location.replace("index.html");
+});
+
+
+// =====================================
+// START
+// =====================================
+
+startHistory();
